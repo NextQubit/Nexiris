@@ -24,6 +24,7 @@ object TopicClassifier {
         ),
         "Food" to listOf(
             "food", "recipe", "cooking", "foodie", "streetfood", "biryani", "restaurant", "chef",
+            "dough", "bake", "baking", "cake", "kitchen", "rasoi",
             "khana", "tasty", "dessert", "cafe", "foodblogger",
         ),
         "Fitness & health" to listOf(
@@ -45,7 +46,8 @@ object TopicClassifier {
         ),
         "Movies & TV" to listOf(
             "movie", "movies", "film", "bollywood", "hollywood", "netflix", "series", "trailer",
-            "actor", "actress", "scene", "webseries", "anime",
+            "actor", "actress", "scene", "webseries", "anime", "biggboss", "bigg", "salman", "srk",
+            "shahrukh", "episode", "doomsday", "marvel", "ott", "kdrama",
         ),
         "News & politics" to listOf(
             "news", "breaking", "politics", "election", "government", "modi", "parliament",
@@ -57,18 +59,28 @@ object TopicClassifier {
         ),
         "Travel & nature" to listOf(
             "travel", "trip", "mountains", "himalaya", "beach", "nature", "trek", "trekking",
-            "wanderlust", "ladakh", "goa", "manali", "explore",
+            "wanderlust", "ladakh", "goa", "manali", "kedarnath", "rishikesh", "roadtrip", "backpacking",
         ),
         "Fashion & beauty" to listOf(
             "fashion", "outfit", "ootd", "style", "makeup", "skincare", "beauty", "hair",
-            "saree", "streetwear", "grwm",
+            "saree", "streetwear", "grwm", "shirt", "pants", "shacket", "jacket", "sneakers", "kurta",
+            "dress", "jeans", "menswear", "womenswear", "baddie", "styles", "wardrobe", "jacquard",
         ),
         "Learning & facts" to listOf(
             "facts", "knowledge", "education", "learn", "study", "science", "history", "upsc",
-            "motivation", "tips", "didyouknow", "explained", "psychology",
+            "motivation", "tips", "didyouknow", "explained", "psychology", "space", "universe",
+            "planet", "nasa", "galaxy", "physics", "betelgeuse", "geography", "revision", "mcq", "bpsc",
         ),
         "Pets & animals" to listOf(
             "dog", "dogs", "cat", "cats", "puppy", "kitten", "pet", "pets", "animal", "animals",
+        ),
+        "Shopping & deals" to listOf(
+            "sale", "discount", "offer", "deal", "deals", "amazonfinds", "meesho", "flipkart",
+            "unboxing", "haul", "budget", "cheap", "giveaway", "shopping", "% off",
+        ),
+        "Spiritual & astrology" to listOf(
+            "tarot", "astrology", "zodiac", "horoscope", "mahadev", "krishna", "bhakti", "temple",
+            "spiritual", "meditation", "manifest", "manifestation",
         ),
         "Relationships" to listOf(
             "love", "couple", "couplegoals", "relationship", "girlfriend", "boyfriend",

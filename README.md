@@ -5,14 +5,20 @@ It's meant to be sideloaded, not published on the Play Store, so it's free to us
 
 > Working name. Package: `com.nextqubit.nexiris`.
 
-## What v0.1 does
+## What it does
 
 - **Media log.** Follows every active media session (Spotify, YouTube, YT Music, podcast apps, …)
   and records each item played: title, artist or channel, app, and how long it actually played
   (paused time isn't counted).
 - **Screen time.** Reads per-app foreground time from Android's usage stats.
-- **Stats screen.** Today and the last 7 days: media time by app, most-played items, screen time
-  by app, and recently played.
+- **Reels & Shorts** (Accessibility service, Instagram + YouTube only): counts every reel you
+  scroll past and how long you stayed; creator, caption, hashtags, song; topic from an on-device
+  keyword list; "AI content" labels.
+- **Ads**: Instagram "Ad"/"Sponsored" and YouTube "Sponsored" reels, sorted by the ad's button
+  (app install, shopping, lead/sign-up, awareness) and by what they sell; creator promos (paid
+  partnerships, affiliate product tags) counted separately.
+- **Stats screen**: Overview and Reels tabs, today or the last 7 days.
+- **Capture mode**: records Reels/Shorts screen labels as text so detection can be tuned to a device.
 
 All data stays on the phone in a local Room database. Nothing is uploaded anywhere.
 
@@ -24,6 +30,13 @@ All data stays on the phone in a local Room database. Nothing is uploaded anywhe
 | Screen time | `UsageStatsManager.queryEvents`, hourly via WorkManager and whenever the app opens | `tracking/UsageSync.kt` |
 | Storage | Room (`playback`, `app_usage` tables) | `data/` |
 | UI | Jetpack Compose + Material 3 | `ui/` |
+
+## Signing
+
+CI signs every APK with the same key so updates install over each other. The key is created by
+CI on the first build after the `NEXIRIS_SIGNING_PASSWORD` repository secret is added, and is
+stored in `signing/` only in AES-256 encrypted form. Keep that password safe; without it the
+key cannot be used.
 
 ## Install
 
@@ -40,8 +53,8 @@ All data stays on the phone in a local Room database. Nothing is uploaded anywhe
 
 ## Roadmap
 
-- [ ] **v0.2: Detection.** An Accessibility Service that tells Shorts and Reels apart from normal
-      videos, counts swipes, and logs per-section time.
+- [x] **v0.2–0.3: Detection.** Reels/Shorts counting, ads, topics, tuned with a device capture.
+- [ ] Better topics: optional AI classification of captions.
 - [ ] **v0.3: Limits.** Per-section time budgets, an overlay that interrupts you, an "intention"
       prompt before opening an app, and a sleep timer that pauses any player.
 - [ ] **v0.4: Enforcement.** Suspending apps through Shizuku at set times, and a local-VPN

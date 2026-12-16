@@ -3,14 +3,23 @@ package com.nextqubit.nexiris.reels
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 
+/** Screen rectangle. Our own type (not android.graphics.Rect) so parsers run in plain JVM tests. */
+data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val height: Int get() = bottom - top
+
+    fun contains(other: Box, tolerance: Int = 4): Boolean =
+        other.left >= left - tolerance && other.top >= top - tolerance &&
+            other.right <= right + tolerance && other.bottom <= bottom + tolerance
+}
+
 /** A flattened, visible piece of the screen. */
 data class ScreenNode(
     val id: String?, // resource name without the "package:id/" prefix
-    val cls: String?,
+    val cls: String?, // simple class name, e.g. "Button"
     val text: String?,
     val desc: String?,
     val clickable: Boolean,
-    val bounds: Rect,
+    val bounds: Box,
 ) {
     val label: String? get() = text ?: desc
 }
@@ -22,8 +31,9 @@ data class ReelFrame(
     val caption: String?,
     val audio: String?,
     val hashtags: List<String>,
-    val adLabel: String?, // "Sponsored" or "Paid partnership"
+    val adLabel: String?, // AD_SPONSORED, AD_PAID_PARTNERSHIP or AD_AFFILIATE
     val cta: String?,
+    val aiContent: Boolean = false,
 ) {
     val isAd: Boolean get() = adLabel == AD_SPONSORED
 
@@ -36,14 +46,14 @@ data class ReelFrame(
         }
 
     /**
-     * Apps fill a reel's details in over a few hundred ms (caption first, audio later),
-     * so a frame that only adds details to the current one is the same reel.
+     * Apps fill a reel's details in over a few hundred ms and sometimes drop them for a
+     * frame, so a frame that only adds or omits details is still the same reel.
      */
     fun isSameReelAs(other: ReelFrame): Boolean {
         if (key == other.key) return true
         fun compatible(a: String?, b: String?) = a == null || b == null || a == b
         return creator != null && creator == other.creator &&
-            compatible(caption, other.caption) && compatible(audio, other.audio)
+            compatible(caption?.take(80), other.caption?.take(80)) && compatible(audio, other.audio)
     }
 
     fun mergedWith(newer: ReelFrame) = ReelFrame(
@@ -54,11 +64,13 @@ data class ReelFrame(
         hashtags = (hashtags + newer.hashtags).distinct(),
         adLabel = adLabel ?: newer.adLabel,
         cta = cta ?: newer.cta,
+        aiContent = aiContent || newer.aiContent,
     )
 
     companion object {
         const val AD_SPONSORED = "Sponsored"
         const val AD_PAID_PARTNERSHIP = "Paid partnership"
+        const val AD_AFFILIATE = "Affiliate"
     }
 }
 
@@ -73,16 +85,24 @@ object ScreenReader {
     fun collect(root: AccessibilityNodeInfo): List<ScreenNode> {
         val out = ArrayList<ScreenNode>(128)
         val stack = ArrayDeque<AccessibilityNodeInfo>()
+        val rect = Rect()
         stack.addLast(root)
         while (stack.isNotEmpty() && out.size < MAX_NODES) {
             val node = stack.removeLast()
             if (!node.isVisibleToUser) continue
-            val bounds = Rect().also(node::getBoundsInScreen)
+            node.getBoundsInScreen(rect)
             val text = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val desc = node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val id = node.viewIdResourceName?.substringAfter(":id/")
             if (text != null || desc != null || id != null) {
-                out += ScreenNode(id, node.className?.toString(), text, desc, node.isClickable, bounds)
+                out += ScreenNode(
+                    id = id,
+                    cls = node.className?.toString()?.substringAfterLast('.'),
+                    text = text,
+                    desc = desc,
+                    clickable = node.isClickable,
+                    bounds = Box(rect.left, rect.top, rect.right, rect.bottom),
+                )
             }
             for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let(stack::addLast)
         }
@@ -92,133 +112,177 @@ object ScreenReader {
 
 /** Helpers shared by the app-specific parsers. */
 internal object Heuristics {
-    private val counterRegex = Regex("^[\\d.,]+\\s*[KkMmBbLl]?$|^[\\d.,]+\\s*(lakh|cr|crore)$", RegexOption.IGNORE_CASE)
     private val hashtagRegex = Regex("#[\\p{L}\\p{N}_]+")
-    private val uiWords = setOf(
-        "like", "comment", "comments", "share", "send", "remix", "follow", "following", "more",
-        "subscribe", "subscribed", "save", "reels", "shorts", "home", "search", "profile",
-        "dislike", "audio", "original audio", "back", "camera", "create", "subscriptions",
-        "you", "explore", "messages", "notifications", "mute", "unmute", "pause", "play",
+    private val avatarPrefix = Regex(
+        "^(profile picture of|profile photo of|avatar of|go to channel)(\\s+|$)",
+        RegexOption.IGNORE_CASE,
     )
-
-    fun idHas(node: ScreenNode, vararg parts: String): Boolean {
-        val id = node.id ?: return false
-        return parts.any { id.contains(it, ignoreCase = true) }
-    }
-
-    fun firstLabel(nodes: List<ScreenNode>, vararg idParts: String): String? =
-        nodes.firstOrNull { idHas(it, *idParts) && it.label != null }?.label
-
-    fun adLabel(nodes: List<ScreenNode>): String? {
-        for (n in nodes) {
-            for (s in listOfNotNull(n.text, n.desc)) {
-                val l = s.lowercase()
-                if (l == "sponsored" || l.startsWith("sponsored ·") || l.startsWith("sponsored•") ||
-                    l == "ad" || l.startsWith("ad ·") || l.startsWith("ad•")
-                ) return ReelFrame.AD_SPONSORED
-                if (l.contains("paid partnership")) return ReelFrame.AD_PAID_PARTNERSHIP
-            }
-        }
-        return null
-    }
-
-    fun cta(nodes: List<ScreenNode>): String? = nodes.firstNotNullOfOrNull { n ->
-        listOfNotNull(n.text, n.desc).firstOrNull { s ->
-            s.length <= 30 && AdClassifier.knownCtas.any { cta ->
-                s.equals(cta, ignoreCase = true) || s.lowercase().startsWith("$cta ")
-            }
-        }
-    }
-
-    private val avatarPrefix = Regex("^(profile picture of|profile photo of|avatar of|go to channel)(\\s+|$)", RegexOption.IGNORE_CASE)
     private val avatarSuffix = Regex("('s)?\\s+(profile picture|profile photo|avatar)$", RegexOption.IGNORE_CASE)
+    private val verifiedSuffix = Regex(",\\s*verified$", RegexOption.IGNORE_CASE)
+    private val counter = Regex("^[\\d.,]+\\s*\\p{L}?$")
+    private val notCaptions = setOf("see more", "more", "… more", "show more", "less")
 
-    /** "Profile picture of alice" → "alice"; "@alice" → "alice". */
+    /** The reel page that fills most of the screen; the next/previous one may peek in. */
+    fun mainPage(nodes: List<ScreenNode>, vararg pageIds: String): ScreenNode? =
+        nodes.filter { it.id in pageIds }.maxByOrNull { it.bounds.height }
+
+    fun within(nodes: List<ScreenNode>, page: ScreenNode): List<ScreenNode> =
+        nodes.filter { page.bounds.contains(it.bounds) }
+
+    /** "Profile picture of alice" → "alice"; "@alice" → "alice"; "a and b" (collab) → "a". */
     fun cleanCreator(raw: String?): String? = raw
         ?.trim()
         ?.replace(avatarPrefix, "")
         ?.replace(avatarSuffix, "")
+        ?.replace(verifiedSuffix, "")
+        ?.substringBefore(" and ")
+        ?.trim()
         ?.removePrefix("@")
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
 
-    fun handleCreator(nodes: List<ScreenNode>): String? =
-        nodes.firstNotNullOfOrNull { n -> n.text?.takeIf { it.startsWith("@") && it.length in 3..40 && ' ' !in it } }
-            ?.removePrefix("@")
+    /** Drops Instagram's "…" truncation marker and invisible characters. */
+    fun cleanCaption(raw: String?): String? = raw
+        ?.replace("​", "")
+        ?.trim()
+        ?.removeSuffix("…")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it.lowercase() !in notCaptions }
 
-    fun isContentText(s: String): Boolean {
-        val l = s.lowercase()
-        return s.length >= 4 && !counterRegex.matches(s) && l !in uiWords && !l.startsWith("@")
+    /** "A · Song  |  B · Song 2" (a remix of several tracks) → first track. */
+    fun cleanAudio(raw: String?): String? = raw?.substringBefore("  |  ")?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun isCounter(s: String) = counter.matches(s)
+
+    fun adLabel(labels: List<String>): String? = when {
+        labels.any { l ->
+            val x = l.lowercase()
+            x == "ad" || x == "sponsored" || x.startsWith("sponsored ") || x.startsWith("sponsored·")
+        } -> ReelFrame.AD_SPONSORED
+        labels.any { it.contains("paid partnership", ignoreCase = true) } -> ReelFrame.AD_PAID_PARTNERSHIP
+        else -> null
     }
 
-    /** The longest piece of non-UI text: on reels screens that is nearly always the caption. */
-    fun longestText(nodes: List<ScreenNode>, exclude: Set<String?>): String? =
-        nodes.mapNotNull { it.text }
-            .filter { isContentText(it) && it !in exclude && it.length >= 12 }
-            .maxByOrNull { it.length }
+    /** Call-to-action button text; only meaningful on ads ("Subscribe" on a normal Short isn't one). */
+    fun cta(labels: List<String>): String? =
+        labels.firstOrNull { it.length <= 30 && it.lowercase().trim() in AdClassifier.knownCtas }
 
     fun hashtags(vararg texts: String?): List<String> =
         texts.filterNotNull().flatMap { t -> hashtagRegex.findAll(t).map { it.value.lowercase() } }.distinct()
 }
 
 /**
- * Instagram calls Reels "clips" internally; the Reels viewer's views have ids like
- * clips_viewer_view_pager, clips_author_username, clips_caption...
- * These are best guesses until tuned with a capture from the device.
+ * Instagram Reels ("clips" internally). Layout learned from a device capture:
+ * - page: clips_media_component, desc "[Sponsored ]Reel by <user>. Double tap to play or pause."
+ * - creator: clips_author_username ("user" or "user, Verified"); collabs read "a and b"
+ * - audio / "AI content": unnamed nodes inside clips_author_info_component
+ * - caption: unnamed node inside clips_caption_component, truncated with "…"
+ * - ads: an "Ad" badge on the page, plus a CTA button like "Shop now"
  */
 object InstagramParser : ReelParser {
     override val packageName = "com.instagram.android"
-    private val reelByRegex = Regex("^Reel by ([^.,·]+)", RegexOption.IGNORE_CASE)
+    private val reelBy = Regex("^(Sponsored )?Reel by (.+?)\\. Double tap", RegexOption.IGNORE_CASE)
 
     override fun parse(nodes: List<ScreenNode>): ReelFrame? {
-        val onReels = nodes.any { Heuristics.idHas(it, "clips_viewer", "clips_video", "clips_media", "clips_ufi") } ||
-            nodes.any { n -> n.desc?.let(reelByRegex::containsMatchIn) == true }
-        if (!onReels) return null
+        val page = Heuristics.mainPage(nodes, "clips_media_component") ?: return null
+        val scoped = Heuristics.within(nodes, page)
+        val labels = scoped.mapNotNull { it.label }
 
-        val creator = Heuristics.firstLabel(nodes, "clips_author_username", "author_username", "clips_author")
-            ?: nodes.firstNotNullOfOrNull { n -> n.desc?.let { reelByRegex.find(it)?.groupValues?.get(1)?.trim() } }
-            ?: Heuristics.firstLabel(nodes, "username")
-            ?: Heuristics.handleCreator(nodes)
-        val audio = Heuristics.firstLabel(nodes, "clips_audio", "audio_attribution", "music_attribution")
-            ?: nodes.firstNotNullOfOrNull { n -> n.label?.takeIf { it.contains("original audio", ignoreCase = true) } }
-        val caption = Heuristics.firstLabel(nodes, "clips_caption", "caption")
-            ?: Heuristics.longestText(nodes, setOf(creator, audio))
+        var sponsoredByDesc = false
+        var reelByCreator: String? = null
+        for (n in scoped) {
+            val m = n.desc?.let(reelBy::find) ?: continue
+            reelByCreator = reelByCreator ?: m.groupValues[2]
+            if (m.groupValues[1].isNotEmpty()) sponsoredByDesc = true
+        }
 
+        val username = scoped.firstOrNull { it.id == "clips_author_username" }?.label
+        val creator = Heuristics.cleanCreator(username ?: reelByCreator)
+
+        val captionBox = scoped.firstOrNull { it.id == "clips_caption_component" }?.bounds
+        val caption = captionBox?.let { box ->
+            scoped.firstNotNullOfOrNull { n ->
+                if (n.id == null && box.contains(n.bounds)) Heuristics.cleanCaption(n.label) else null
+            }
+        }
+
+        val authorBoxes = scoped.filter { it.id == "clips_author_info_component" }.map { it.bounds }
+        var audio: String? = null
+        var aiContent = false
+        for (n in scoped) {
+            val l = n.label ?: continue
+            if (n.id != null || authorBoxes.none { it.contains(n.bounds) }) continue
+            when {
+                l.equals("AI content", ignoreCase = true) -> aiContent = true
+                audio == null && (" · " in l || l.contains("original audio", ignoreCase = true)) ->
+                    audio = Heuristics.cleanAudio(l)
+            }
+        }
+
+        val adLabel = if (sponsoredByDesc) ReelFrame.AD_SPONSORED else Heuristics.adLabel(labels)
         return ReelFrame(
             surface = "Instagram Reels",
-            creator = Heuristics.cleanCreator(creator),
+            creator = creator,
             caption = caption,
             audio = audio,
             hashtags = Heuristics.hashtags(caption),
-            adLabel = Heuristics.adLabel(nodes),
-            cta = Heuristics.cta(nodes),
+            adLabel = adLabel,
+            cta = if (adLabel == ReelFrame.AD_SPONSORED) Heuristics.cta(labels) else null,
+            aiContent = aiContent,
         )
     }
 }
 
-/** YouTube's Shorts player uses "reel" ids: reel_recycler, reel_player_page_container, ... */
+/**
+ * YouTube Shorts. Layout learned from a device capture:
+ * - page: reel_player_page_container (reel_time_bar alone also shows up in search, so it isn't used)
+ * - creator: a node labelled "@handle"; caption and the "Artist · Song" button sit below it
+ * - live streams in the Shorts feed carry a "LIVE" badge
+ * - affiliate product tags: "View product" / "Earns commission"
+ */
 object YouTubeParser : ReelParser {
     override val packageName = "com.google.android.youtube"
+    private val skip = setOf("earns commission", "tap to watch live", "live", "view product", "show more")
 
     override fun parse(nodes: List<ScreenNode>): ReelFrame? {
-        val onShorts = nodes.any { Heuristics.idHas(it, "reel_", "shorts_player", "shorts_video") }
-        if (!onShorts) return null
+        val page = Heuristics.mainPage(nodes, "reel_player_page_container") ?: return null
+        val scoped = Heuristics.within(nodes, page)
+        val labels = scoped.mapNotNull { it.label }
 
-        val creator = Heuristics.handleCreator(nodes)
-            ?: Heuristics.firstLabel(nodes, "reel_channel_name", "channel_name", "reel_channel")
-        val audio = Heuristics.firstLabel(nodes, "reel_sound", "sound_metadata", "music")
-            ?: nodes.firstNotNullOfOrNull { n -> n.label?.takeIf { it.contains("original sound", ignoreCase = true) } }
-        val caption = Heuristics.firstLabel(nodes, "reel_multi_format_title", "reel_title", "shorts_title")
-            ?: Heuristics.longestText(nodes, setOf(creator, audio))
+        val creatorNode = scoped.firstOrNull { n ->
+            n.label?.let { it.startsWith("@") && ' ' !in it && it.length <= 40 } == true
+        }
+        val creator = Heuristics.cleanCreator(creatorNode?.label)
+            ?: Heuristics.cleanCreator(labels.firstOrNull { it.startsWith("Go to channel", ignoreCase = true) })
+
+        var caption: String? = null
+        var audio: String? = null
+        if (creatorNode != null) {
+            scoped
+                .filter { it.id == null && it.label != null && it.bounds.top >= creatorNode.bounds.bottom - 6 && it.bounds.left <= 70 }
+                .sortedBy { it.bounds.top }
+                .forEach { n ->
+                    val l = n.label!!
+                    when {
+                        l.lowercase() in skip || l.endsWith("watching") || Heuristics.isCounter(l) -> Unit
+                        n.cls == "Button" && " · " in l -> if (audio == null) audio = Heuristics.cleanAudio(l)
+                        caption == null -> caption = Heuristics.cleanCaption(l)
+                    }
+                }
+        }
+
+        val live = labels.any { it == "LIVE" }
+        val affiliate = labels.any { it.equals("Earns commission", true) || it.equals("View product", true) }
+        val adLabel = Heuristics.adLabel(labels) ?: if (affiliate) ReelFrame.AD_AFFILIATE else null
 
         return ReelFrame(
-            surface = "YouTube Shorts",
-            creator = Heuristics.cleanCreator(creator),
+            surface = if (live) "YouTube Live" else "YouTube Shorts",
+            creator = creator,
             caption = caption,
             audio = audio,
             hashtags = Heuristics.hashtags(caption),
-            adLabel = Heuristics.adLabel(nodes),
-            cta = Heuristics.cta(nodes),
+            adLabel = adLabel,
+            cta = if (adLabel == ReelFrame.AD_SPONSORED) Heuristics.cta(labels) else null,
         )
     }
 }

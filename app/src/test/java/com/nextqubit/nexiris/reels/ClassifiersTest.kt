@@ -19,6 +19,12 @@ class ClassifiersTest {
         assertEquals("Relationships", TopicClassifier.classify("#couplegoals forever"))
     }
 
+    @Test fun newTopics() {
+        assertEquals("Shopping & deals", TopicClassifier.classify("Kitchen gadget #amazonfinds #meesho"))
+        assertEquals("Movies & TV", TopicClassifier.classify("Bigg Boss latest episode"))
+        assertEquals("Learning & facts", TopicClassifier.classify("What if a star exploded? #space #universe"))
+    }
+
     @Test fun blankIsOther() {
         assertEquals(TopicClassifier.OTHER, TopicClassifier.classify(""))
     }
@@ -57,6 +63,8 @@ class ClassifiersTest {
 
     @Test fun creatorCleanup() {
         assertEquals("pixel_.stream", Heuristics.cleanCreator("Profile picture of pixel_.stream"))
+        assertEquals("brand", Heuristics.cleanCreator("brand, Verified"))
+        assertEquals("first_user", Heuristics.cleanCreator("first_user and second_user"))
         assertEquals("alice", Heuristics.cleanCreator("@alice"))
         assertEquals("bob", Heuristics.cleanCreator("bob's profile picture"))
         assertEquals(null, Heuristics.cleanCreator("Profile picture of "))

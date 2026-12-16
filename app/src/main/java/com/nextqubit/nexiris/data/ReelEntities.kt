@@ -1,5 +1,6 @@
 package com.nextqubit.nexiris.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -32,9 +33,17 @@ data class ReelView(
     val startedAt: Long,
     val endedAt: Long,
     val dwellMs: Long,
+    @ColumnInfo(defaultValue = "0") val aiContent: Boolean = false,
 )
 
-data class SurfaceSummary(val surface: String, val reels: Int, val ads: Int, val totalMs: Long)
+data class SurfaceSummary(
+    val surface: String,
+    val reels: Int,
+    val ads: Int,
+    val promos: Int, // paid partnerships + affiliate product tags
+    val aiContent: Int,
+    val totalMs: Long,
+)
 data class LabelCount(val label: String, val count: Int, val totalMs: Long)
 
 @Dao
@@ -44,7 +53,9 @@ interface ReelDao {
 
     @Query(
         """
-        SELECT surface, COUNT(*) AS reels, SUM(isAd) AS ads, SUM(dwellMs) AS totalMs
+        SELECT surface, COUNT(*) AS reels, SUM(isAd) AS ads,
+            SUM(CASE WHEN adLabel IN ('Paid partnership', 'Affiliate') THEN 1 ELSE 0 END) AS promos,
+            SUM(aiContent) AS aiContent, SUM(dwellMs) AS totalMs
         FROM reel_views WHERE startedAt >= :from GROUP BY surface ORDER BY reels DESC
         """
     )
@@ -134,9 +145,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-/** v2 → v3: no schema change; cleans creator names saved with an avatar label by v0.2.0. */
+/**
+ * v2 → v3: adds aiContent, and cleans creator names that v0.2.0 saved with Instagram's
+ * avatar label ("Profile picture of alice", 19 characters of prefix).
+ */
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `reel_views` ADD COLUMN `aiContent` INTEGER NOT NULL DEFAULT 0")
         db.execSQL(
             "UPDATE reel_views SET creator = substr(creator, 20) WHERE creator LIKE 'Profile picture of %'"
         )

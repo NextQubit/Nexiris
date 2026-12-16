@@ -41,6 +41,7 @@ data class TitleRow(val title: String, val subtitle: String, val totalMs: Long, 
 data class RecentRow(val title: String, val subtitle: String, val playedMs: Long, val at: Long)
 
 data class ReelRow(
+    val creator: String?,
     val title: String,
     val subtitle: String,
     val dwellMs: Long,
@@ -51,6 +52,8 @@ data class ReelRow(
 data class ReelsUiState(
     val totalReels: Int = 0,
     val totalAds: Int = 0,
+    val totalPromos: Int = 0,
+    val totalAiContent: Int = 0,
     val totalMs: Long = 0,
     val bySurface: List<SurfaceSummary> = emptyList(),
     val topCreators: List<LabelCount> = emptyList(),
@@ -117,6 +120,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 ReelsUiState(
                     totalReels = summary.sumOf { it.reels },
                     totalAds = summary.sumOf { it.ads },
+                    totalPromos = summary.sumOf { it.promos },
+                    totalAiContent = summary.sumOf { it.aiContent },
                     totalMs = summary.sumOf { it.totalMs },
                     bySurface = summary,
                     topCreators = creators,
@@ -132,12 +137,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                         .map { it.key to it.value },
                     recent = recent.map { r ->
                         ReelRow(
+                            creator = r.creator,
                             title = r.caption?.lineSequence()?.firstOrNull()?.take(90)
                                 ?: r.audio ?: "(no caption)",
                             subtitle = listOfNotNull(
                                 r.creator?.let { "@$it" },
                                 r.surface,
-                                if (r.isAd) "Ad · ${r.adFormat ?: "Unknown"}" else r.topic,
+                                if (r.isAd) r.adFormat ?: "Ad" else r.topic,
                             ).joinToString(" · "),
                             dwellMs = r.dwellMs,
                             isAd = r.isAd,

@@ -151,6 +151,7 @@ class ReelsAccessibilityService : AccessibilityService() {
             startedAt = started,
             endedAt = now,
             dwellMs = dwell,
+            aiContent = frame.aiContent,
         )
         io.launch { dao.upsert(view) }
     }
