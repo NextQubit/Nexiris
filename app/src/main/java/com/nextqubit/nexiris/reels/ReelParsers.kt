@@ -130,6 +130,18 @@ internal object Heuristics {
         }
     }
 
+    private val avatarPrefix = Regex("^(profile picture of|profile photo of|avatar of|go to channel)(\\s+|$)", RegexOption.IGNORE_CASE)
+    private val avatarSuffix = Regex("('s)?\\s+(profile picture|profile photo|avatar)$", RegexOption.IGNORE_CASE)
+
+    /** "Profile picture of alice" → "alice"; "@alice" → "alice". */
+    fun cleanCreator(raw: String?): String? = raw
+        ?.trim()
+        ?.replace(avatarPrefix, "")
+        ?.replace(avatarSuffix, "")
+        ?.removePrefix("@")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
     fun handleCreator(nodes: List<ScreenNode>): String? =
         nodes.firstNotNullOfOrNull { n -> n.text?.takeIf { it.startsWith("@") && it.length in 3..40 && ' ' !in it } }
             ?.removePrefix("@")
@@ -174,7 +186,7 @@ object InstagramParser : ReelParser {
 
         return ReelFrame(
             surface = "Instagram Reels",
-            creator = creator?.removePrefix("@"),
+            creator = Heuristics.cleanCreator(creator),
             caption = caption,
             audio = audio,
             hashtags = Heuristics.hashtags(caption),
@@ -201,7 +213,7 @@ object YouTubeParser : ReelParser {
 
         return ReelFrame(
             surface = "YouTube Shorts",
-            creator = creator?.removePrefix("@"),
+            creator = Heuristics.cleanCreator(creator),
             caption = caption,
             audio = audio,
             hashtags = Heuristics.hashtags(caption),

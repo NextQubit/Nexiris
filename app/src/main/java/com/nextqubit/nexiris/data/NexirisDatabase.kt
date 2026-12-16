@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [PlaybackEntry::class, AppUsageEntry::class, ReelView::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class NexirisDatabase : RoomDatabase() {
@@ -18,7 +18,7 @@ abstract class NexirisDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): NexirisDatabase =
             Room.databaseBuilder(context, NexirisDatabase::class.java, "nexiris.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

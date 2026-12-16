@@ -15,8 +15,8 @@ android {
         applicationId = "com.nextqubit.nexiris"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     // A fixed key, supplied by CI from repository secrets, so each new APK installs over

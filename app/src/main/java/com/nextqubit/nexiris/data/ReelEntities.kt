@@ -133,3 +133,12 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_reel_views_creator` ON `reel_views` (`creator`)")
     }
 }
+
+/** v2 → v3: no schema change; cleans creator names saved with an avatar label by v0.2.0. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE reel_views SET creator = substr(creator, 20) WHERE creator LIKE 'Profile picture of %'"
+        )
+    }
+}

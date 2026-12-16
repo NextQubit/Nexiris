@@ -54,4 +54,11 @@ class ClassifiersTest {
     @Test fun noDetailsMeansNoKey() {
         assertEquals(null, frame(null, null).key)
     }
+
+    @Test fun creatorCleanup() {
+        assertEquals("pixel_.stream", Heuristics.cleanCreator("Profile picture of pixel_.stream"))
+        assertEquals("alice", Heuristics.cleanCreator("@alice"))
+        assertEquals("bob", Heuristics.cleanCreator("bob's profile picture"))
+        assertEquals(null, Heuristics.cleanCreator("Profile picture of "))
+    }
 }
