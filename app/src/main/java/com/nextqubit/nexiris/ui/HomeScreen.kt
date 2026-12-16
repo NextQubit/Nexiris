@@ -24,11 +24,16 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,21 +56,35 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val permissions by viewModel.permissions.collectAsStateWithLifecycle()
     val range by viewModel.range.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val reels by viewModel.reels.collectAsStateWithLifecycle()
+    val capture by viewModel.capture.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Nexiris") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(title = { Text("Nexiris") })
+                TabRow(selectedTabIndex = tab) {
+                    listOf("Overview", "Reels").forEachIndexed { i, title ->
+                        Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+                    }
+                }
+            }
+        },
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
+                top = padding.calculateTopPadding() + 12.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!permissions.trackingReady || !permissions.batteryUnrestricted) {
+            if (!permissions.allDone) {
                 item { SetupCard(permissions) }
             }
 
@@ -81,19 +100,33 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 }
             }
 
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryTile("Media played", stats.mediaTotalMs, Modifier.weight(1f))
-                    SummaryTile("Screen time", stats.screenTotalMs, Modifier.weight(1f))
-                }
+            if (tab == 0) {
+                overviewContent(stats)
+            } else {
+                reelsContent(
+                    reels = reels,
+                    reelsEnabled = permissions.reelsAccess,
+                    capture = capture,
+                    onCaptureChange = viewModel::setCapture,
+                    onClearCapture = viewModel::clearCapture,
+                    captureFile = { viewModel.captureFile },
+                )
             }
-
-            barSection("Media by app", stats.mediaByApp, "Nothing played yet in this range.")
-            titleSection(stats.topTitles)
-            barSection("Screen time by app", stats.screenByApp, "No app usage recorded yet.")
-            recentSection(stats.recent)
         }
     }
+}
+
+private fun LazyListScope.overviewContent(stats: StatsUiState) {
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SummaryTile("Media played", formatDuration(stats.mediaTotalMs), Modifier.weight(1f))
+            SummaryTile("Screen time", formatDuration(stats.screenTotalMs), Modifier.weight(1f))
+        }
+    }
+    barSection("Media by app", stats.mediaByApp, "Nothing played yet in this range.")
+    titleSection(stats.topTitles)
+    barSection("Screen time by app", stats.screenByApp, "No app usage recorded yet.")
+    recentSection(stats.recent)
 }
 
 @Composable
@@ -117,14 +150,21 @@ private fun SetupCard(permissions: PermissionState) {
                 granted = permissions.usageAccess,
             ) { Permissions.openUsageAccessSettings(context) }
             PermissionRow(
+                title = "Reels tracking (optional)",
+                detail = "Accessibility: counts Reels/Shorts, creators and ads",
+                granted = permissions.reelsAccess,
+            ) { Permissions.openReelsAccessibilitySettings(context) }
+            PermissionRow(
                 title = "Unrestricted battery",
                 detail = "Stops the phone from killing tracking in the background",
                 granted = permissions.batteryUnrestricted,
             ) { Permissions.requestBatteryUnrestricted(context) }
 
-            if (!permissions.mediaAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if ((!permissions.mediaAccess || !permissions.reelsAccess) &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
                 Text(
-                    "Is the Nexiris switch greyed out? Sideloaded apps need one extra step: " +
+                    "Switch greyed out or \"Restricted setting\"? Try it once, then " +
                         "App info → ⋮ menu → Allow restricted settings.",
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -150,18 +190,18 @@ private fun PermissionRow(title: String, detail: String, granted: Boolean, onGra
 }
 
 @Composable
-private fun SummaryTile(label: String, totalMs: Long, modifier: Modifier = Modifier) {
+internal fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier) {
         Column(Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
-            Text(formatDuration(totalMs), style = MaterialTheme.typography.headlineMedium)
+            Text(value, style = MaterialTheme.typography.headlineMedium)
         }
     }
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
@@ -170,7 +210,7 @@ private fun SectionHeader(text: String) {
 }
 
 @Composable
-private fun EmptyHint(text: String) {
+internal fun EmptyHint(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
 }
 
@@ -185,7 +225,7 @@ private fun LazyListScope.barSection(title: String, rows: List<AppTime>, empty: 
 }
 
 @Composable
-private fun BarRow(label: String, totalMs: Long, fraction: Float) {
+internal fun BarRow(label: String, totalMs: Long, fraction: Float) {
     Column {
         Row {
             Text(
@@ -240,7 +280,7 @@ private fun LazyListScope.recentSection(rows: List<RecentRow>) {
 }
 
 @Composable
-private fun ListRow(title: String, subtitle: String, trailing: String) {
+internal fun ListRow(title: String, subtitle: String, trailing: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)

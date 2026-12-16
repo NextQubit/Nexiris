@@ -10,14 +10,17 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
+import com.nextqubit.nexiris.reels.ReelsAccessibilityService
 import com.nextqubit.nexiris.tracking.MediaListenerService
 
 data class PermissionState(
     val mediaAccess: Boolean,
     val usageAccess: Boolean,
     val batteryUnrestricted: Boolean,
+    val reelsAccess: Boolean,
 ) {
     val trackingReady: Boolean get() = mediaAccess && usageAccess
+    val allDone: Boolean get() = trackingReady && batteryUnrestricted && reelsAccess
 }
 
 object Permissions {
@@ -26,7 +29,26 @@ object Permissions {
         mediaAccess = hasNotificationListener(context),
         usageAccess = hasUsageAccess(context),
         batteryUnrestricted = isIgnoringBatteryOptimizations(context),
+        reelsAccess = hasReelsAccessibility(context),
     )
+
+    private fun reelsComponent(context: Context) =
+        ComponentName(context, ReelsAccessibilityService::class.java)
+
+    fun hasReelsAccessibility(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val me = reelsComponent(context)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    fun openReelsAccessibilitySettings(context: Context) {
+        val direct = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, reelsComponent(context).flattenToString())
+        context.launch(direct, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
 
     fun hasNotificationListener(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

@@ -6,16 +6,19 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [PlaybackEntry::class, AppUsageEntry::class],
-    version = 1,
+    entities = [PlaybackEntry::class, AppUsageEntry::class, ReelView::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class NexirisDatabase : RoomDatabase() {
     abstract fun playbackDao(): PlaybackDao
     abstract fun appUsageDao(): AppUsageDao
+    abstract fun reelDao(): ReelDao
 
     companion object {
         fun create(context: Context): NexirisDatabase =
-            Room.databaseBuilder(context, NexirisDatabase::class.java, "nexiris.db").build()
+            Room.databaseBuilder(context, NexirisDatabase::class.java, "nexiris.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }
