@@ -38,10 +38,14 @@ All data stays on the phone in a local Room database. Nothing is uploaded anywhe
 
 ## Signing
 
-CI signs every APK with the same key so updates install over each other. The key is created by
-CI on the first build after the `NEXIRIS_SIGNING_PASSWORD` repository secret is added, and is
-stored in `signing/` only in AES-256 encrypted form. Keep that password safe; without it the
-key cannot be used.
+CI signs every APK with the same key so updates install over each other. The key is stored in
+`signing/` only in AES-256 encrypted form; the password exists only in the
+`NEXIRIS_SIGNING_PASSWORD` repository secret. Keep that password safe; without it the key cannot
+be used.
+
+CI hardening: read-only token, actions pinned to commits (Dependabot keeps them current), the
+decrypted key is deleted after each build, and the build fails if the APK ever requests the
+INTERNET permission.
 
 ## Install
 
