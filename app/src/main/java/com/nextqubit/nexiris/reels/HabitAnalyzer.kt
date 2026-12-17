@@ -98,7 +98,7 @@ object HabitAnalyzer {
 
     /** Average time per reel and skip rate, by how deep into a session the reel was. */
     private fun fatigue(reels: List<ReelView>): List<FatiguePoint> {
-        val buckets = listOf("Reels 1–10" to 0 until 10, "11–25" to 10 until 25, "26–50" to 25 until 50, "51+" to 50 until Int.MAX_VALUE)
+        val buckets = listOf("Reels 1–10" to (0 until 10), "11–25" to (10 until 25), "26–50" to (25 until 50), "51+" to (50 until Int.MAX_VALUE))
         val bySession = FeedAnalyzer.sessionsOf(reels).map { s -> s.filter { !it.isAd } }
         return buckets.mapNotNull { (label, range) ->
             val inBucket = bySession.flatMap { s -> s.filterIndexed { i, _ -> i in range } }
