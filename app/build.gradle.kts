@@ -15,11 +15,28 @@ android {
         applicationId = "com.nextqubit.nexiris"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.3.0"
+    }
+
+    // A fixed key, supplied by CI from repository secrets, so each new APK installs over
+    // the previous one. Without it the build falls back to the machine's own debug key.
+    val keystorePath = System.getenv("NEXIRIS_KEYSTORE")
+    signingConfigs {
+        if (keystorePath != null && file(keystorePath).exists()) {
+            create("stable") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("NEXIRIS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NEXIRIS_KEY_ALIAS")
+                keyPassword = System.getenv("NEXIRIS_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfigs.findByName("stable")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -54,6 +71,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)
@@ -62,4 +80,6 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 }
