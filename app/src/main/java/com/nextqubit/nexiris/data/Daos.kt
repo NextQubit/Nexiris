@@ -38,6 +38,9 @@ interface PlaybackDao {
     )
     fun recent(limit: Int = 30): Flow<List<PlaybackEntry>>
 
+    @Query("SELECT * FROM playback WHERE startedAt >= :from AND playedMs > 0 ORDER BY startedAt")
+    fun inRange(from: Long): Flow<List<PlaybackEntry>>
+
     @Query("DELETE FROM playback WHERE startedAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)
 

@@ -20,6 +20,10 @@ import com.nextqubit.nexiris.reels.AlgorithmAnalyzer
 import com.nextqubit.nexiris.reels.AlgorithmReport
 import com.nextqubit.nexiris.reels.FeedAnalyzer
 import com.nextqubit.nexiris.reels.FeedInsights
+import com.nextqubit.nexiris.reels.HabitAnalyzer
+import com.nextqubit.nexiris.reels.HabitReport
+import com.nextqubit.nexiris.reels.NotificationAnalyzer
+import com.nextqubit.nexiris.reels.NotificationReport
 import com.nextqubit.nexiris.reels.RetopicWorker
 import com.nextqubit.nexiris.reels.TopicClassifier
 import com.nextqubit.nexiris.reels.TrackedApps
@@ -155,6 +159,26 @@ data class StatsUiState(
     val screenTotalMs: Long = 0,
     val screenByApp: List<AppTime> = emptyList(),
 )
+
+/** The three views of the Insights tab. */
+enum class InsightsView(val label: String) {
+    ALGORITHM("Algorithm"),
+    HABITS("Habits"),
+    NOTIFICATIONS("Notifications"),
+}
+
+/** What one app's feed cost in data over the last 7 days. */
+data class DataCost(val reels: Int, val totalBytes: Long, val mobileBytes: Long, val backgroundBytes: Long) {
+    val perReel: Long get() = if (reels == 0) 0 else totalBytes / reels
+    val mobilePerReel: Long get() = if (reels == 0) 0 else mobileBytes / reels
+}
+
+data class NotificationUiState(
+    val report: NotificationReport = NotificationReport(),
+    val labels: Map<String, String> = emptyMap(),
+) {
+    fun label(pkg: String) = labels[pkg] ?: pkg
+}
 
 const val INSTAGRAM = "com.instagram.android"
 const val YOUTUBE = "com.google.android.youtube"
@@ -308,6 +332,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 .filter { it.packageName != getApplication<Application>().packageName }
             _data.value = DataUiState(loading = false, apps = apps)
         }
+        refreshWeekData()
     }
 
     // ---- Insights (always the last 7 days, one app at a time) ----
@@ -333,6 +358,51 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedInsights())
 
     private val wellbeingDao = container.database.wellbeingDao()
+    private val notificationDao = container.database.notificationDao()
+
+    private val _insightsView = MutableStateFlow(InsightsView.ALGORITHM)
+    val insightsView: StateFlow<InsightsView> = _insightsView.asStateFlow()
+    fun setInsightsView(view: InsightsView) {
+        _insightsView.value = view
+    }
+
+    private fun lastSevenDays(): List<LocalDate> = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
+
+    val habits: StateFlow<HabitReport> = combine(
+        weekReels,
+        playbackDao.inRange(StatsRange.WEEK.startMillis()),
+        notificationDao.deviceEvents(StatsRange.WEEK.startMillis()),
+        wellbeingDao.notes(StatsRange.WEEK.startMillis()),
+        _insightsApp,
+    ) { reels, playback, device, notes, pkg ->
+        HabitAnalyzer.analyze(reels, playback, device, notes.filter { it.packageName == pkg }, lastSevenDays())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitReport())
+
+    val notifications: StateFlow<NotificationUiState> = combine(
+        notificationDao.inRange(StatsRange.WEEK.startMillis()),
+        reelDao.inRange(StatsRange.WEEK.startMillis()),
+    ) { records, reels ->
+        val firstDay = records.minOfOrNull { it.postedAt }
+        // Only count the days we've actually been logging, so the per-day average isn't diluted.
+        val days = firstDay?.let {
+            val start = java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+            (java.time.temporal.ChronoUnit.DAYS.between(start, LocalDate.now()) + 1).toInt().coerceIn(1, 7)
+        } ?: 1
+        val report = NotificationAnalyzer.analyze(records, reels, days)
+        NotificationUiState(report, records.map { it.packageName }.distinct().associateWith(labels::label))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationUiState())
+
+    private val _weekData = MutableStateFlow<List<AppData>?>(null)
+
+    val dataCost: StateFlow<DataCost?> = combine(_weekData, weekReels, _insightsApp) { apps, reels, pkg ->
+        val app = apps?.firstOrNull { it.packageName == pkg } ?: return@combine null
+        if (reels.isEmpty()) return@combine null
+        DataCost(reels.size, app.totalBytes, app.mobileBytes, app.backgroundBytes)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun refreshWeekData() {
+        viewModelScope.launch { _weekData.value = container.dataUsage.byApp(StatsRange.WEEK.startMillis()) }
+    }
 
     val wellbeing: StateFlow<WellbeingUiState> = combine(
         wellbeingDao.notes(StatsRange.WEEK.startMillis()),

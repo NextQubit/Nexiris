@@ -10,10 +10,10 @@
       (ads, new creators), ad timing, explore vs exploit, diversity trend, creators it keeps pushing,
       its picture of you vs your attention; headline summary
 
-## v0.6.1 — Habits + notifications
-- [ ] Peak-hours heatmap, unlock → first reel, zombie streaks & fatigue curve, Reels → your playlist,
+## v0.6.1 — Habits + notifications (shipped — see CHANGELOG.md)
+- [x] Peak-hours heatmap, unlock → first reel, zombie streaks & fatigue curve, Reels → your playlist,
       data cost of scrolling, mood vs topics/time
-- [ ] Notification audit (content-free): pull-in cost, messages vs bait, channels to switch off
+- [x] Notification audit (content-free): pull-in cost, messages vs bait, channels to switch off
 
 ## Toolchain
 - [ ] Coordinated upgrade: Kotlin + KSP + Compose BOM + AGP + compileSdk (Dependabot #9, #11, #12 fail
