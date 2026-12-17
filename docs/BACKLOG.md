@@ -1,5 +1,29 @@
 # Backlog
 
+## v0.6.0 — Control + how the algorithm treats you (in progress)
+- [ ] **Soft limits** per section (Instagram Reels, YouTube Shorts); pause screen with Continue always available
+- [ ] **Zombie-scroll nudge** (streak of quick skips)
+- [ ] **Intention prompt** when a Reels session starts; **"How did that feel?"** after it ends
+- [ ] **Bedtime** (optional): lower limit after a chosen time
+- [ ] **New layout**: Overview (limit rings) · Reels (slimmer) · Insights (new) · Privacy; Limits in Settings
+- [ ] **Algorithm insights** per app: signals it listens to, memory curve, retention rescue, session depth
+      (ads, new creators), ad timing, explore vs exploit, diversity trend, creators it keeps pushing,
+      its picture of you vs your attention; headline summary
+
+## v0.6.1 — Habits + notifications
+- [ ] Peak-hours heatmap, unlock → first reel, zombie streaks & fatigue curve, Reels → your playlist,
+      data cost of scrolling, mood vs topics/time
+- [ ] Notification audit (content-free): pull-in cost, messages vs bait, channels to switch off
+
+## Toolchain
+- [ ] Coordinated upgrade: Kotlin + KSP + Compose BOM + AGP + compileSdk (Dependabot #9, #11, #12 fail
+      individually: KSP needs newer Kotlin, Compose needs newer SDK/AGP)
+
+## Later
+- v0.7: ad-pattern deep dive, session triggers/endings, weekly report, notification holding,
+  mic/camera anomaly flags
+- Experiments mode, cloud AI topics (separate build), exact mic-app attribution, more apps, music Wrapped, widget
+
 ## v0.5.0 (shipped — see CHANGELOG.md; unticked items moved to v0.6)
 
 Findings from the second device capture (v0.4.0, Instagram, ~20 reels).
