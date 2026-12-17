@@ -121,8 +121,9 @@ object FeedAnalyzer {
             .sortedByDescending { it.skipRate }
 
     /**
-     * A "linger" is a reel you stayed on at least twice as long as your typical reel in that app
-     * (and at least [LINGER_MIN_MS]). For each one we look at the next [WINDOW] organic reels in
+     * A "signal" is a reel you stayed on at least twice as long as your typical reel in that app
+     * (and at least [LINGER_MIN_MS]), or engaged with: liked, saved, opened comments, opened the
+     * share sheet, or swiped back to. For each one we look at the next [WINDOW] organic reels in
      * the same sitting. "Other" is left out: it says nothing about what the feed learned.
      */
     internal fun learning(sessions: List<List<ReelView>>, organic: List<ReelView>): List<TopicLearning> {
@@ -138,7 +139,7 @@ object FeedAnalyzer {
             reels.forEachIndexed { i, v ->
                 if (v.topic == TopicClassifier.OTHER) return@forEachIndexed
                 val threshold = maxOf(2 * (medianByApp[v.packageName] ?: 0L), LINGER_MIN_MS)
-                if (v.dwellMs < threshold) return@forEachIndexed
+                if (v.dwellMs < threshold && !v.engaged) return@forEachIndexed
                 val window = reels.drop(i + 1).take(WINDOW)
                 if (window.size < MIN_WINDOW) return@forEachIndexed
                 val same = window.count { it.topic == v.topic }

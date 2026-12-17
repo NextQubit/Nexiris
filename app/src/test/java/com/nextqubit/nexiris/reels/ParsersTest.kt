@@ -12,8 +12,8 @@ import org.junit.Test
  */
 class ParsersTest {
 
-    private fun n(id: String?, cls: String, text: String? = null, desc: String? = null, b: List<Int>) =
-        ScreenNode(id, cls, text, desc, clickable = true, bounds = Box(b[0], b[1], b[2], b[3]))
+    private fun n(id: String?, cls: String, text: String? = null, desc: String? = null, b: List<Int>, checked: Boolean = false) =
+        ScreenNode(id, cls, text, desc, clickable = true, bounds = Box(b[0], b[1], b[2], b[3]), checked = checked)
 
     private val igNav = listOf(
         n("feed_tab", "FrameLayout", desc = "Home", b = listOf(63, 2193, 253, 2319)),
@@ -141,5 +141,45 @@ class ParsersTest {
             listOf(ytPage, n(null, "TextView", text = "Your watch history is off", b = listOf(42, 1000, 1038, 1100)))
         )!!
         assertNull(f.key)
+    }
+
+    @Test fun instagramFollowLikeAndAiProfile() {
+        val y = 2182 - 286
+        val f = InstagramParser.parse(
+            igReel("ai_persona", "Morning routine") + listOf(
+                n(null, "ViewGroup", desc = "AI-generated profile", b = listOf(157, y + 120, 400, y + 150)),
+                n("like_button", "Button", desc = "Like", b = listOf(943, 1000, 1059, 1100), checked = true),
+                n("save_button", "Button", desc = "Save", b = listOf(943, 1300, 1059, 1400)),
+            )
+        )!!
+        assertTrue(f.aiProfile)
+        assertTrue(f.liked)
+        assertFalse(f.saved)
+        assertEquals(0, f.following) // the inline "Follow" button is showing
+    }
+
+    @Test fun instagramSheetsAreOverlays() {
+        val comments = listOf(
+            n("bottom_sheet_container", "FrameLayout", b = listOf(0, 600, 1080, 2400)),
+            n("comment_composer_parent_updated", "ViewGroup", b = listOf(0, 2200, 1080, 2400)),
+        )
+        val share = listOf(n("direct_private_share_recipients_recycler_view", "RecyclerView", b = listOf(0, 900, 1080, 2400)))
+        assertNull(InstagramParser.parse(comments))
+        assertEquals(Overlay.COMMENTS, InstagramParser.overlay(comments))
+        assertEquals(Overlay.SHARE, InstagramParser.overlay(share))
+        assertNull(InstagramParser.overlay(igNav))
+    }
+
+    @Test fun youtubeSubscribeAndLike() {
+        val f = YouTubeParser.parse(
+            listOf(
+                ytPage,
+                n(null, "Button", desc = "@chan", b = listOf(147, 1858, 403, 1942)),
+                n(null, "Button", desc = "Subscribe to @chan.", b = listOf(403, 1858, 609, 1942)),
+                n(null, "RadioButton", desc = "like this video along with 5 other people", b = listOf(912, 900, 1080, 1050), checked = true),
+            )
+        )!!
+        assertEquals(0, f.following)
+        assertTrue(f.liked)
     }
 }

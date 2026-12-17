@@ -1,6 +1,7 @@
 package com.nextqubit.nexiris.ui
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -26,10 +29,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -40,10 +45,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -63,48 +71,82 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val range by viewModel.range.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val reels by viewModel.reels.collectAsStateWithLifecycle()
-    val capture by viewModel.capture.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
+    val engagement by viewModel.engagement.collectAsStateWithLifecycle()
+    val unsorted by viewModel.unsortedCreators.collectAsStateWithLifecycle()
     val privacy by viewModel.privacy.collectAsStateWithLifecycle()
     val data by viewModel.data.collectAsStateWithLifecycle()
     val trackedApps by viewModel.trackedApps.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var teaching by remember { mutableStateOf<TeachTarget?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
+    BackHandler(enabled = showSettings) { showSettings = false }
+
+    teaching?.let { target ->
+        TopicPickerDialog(
+            creator = target.creator,
+            onPick = { topic ->
+                viewModel.teach(target.packageName, target.creator, topic)
+                teaching = null
+            },
+            onDismiss = { teaching = null },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text(listOf("Your day", "Reels & Shorts", "Privacy")[tab]) },
+                title = { Text(if (showSettings) "Settings" else listOf("Your day", "Reels & Shorts", "Privacy")[tab]) },
+                navigationIcon = {
+                    if (showSettings) {
+                        IconButton(onClick = { showSettings = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
+                actions = {
+                    if (!showSettings) {
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = {
-            NavigationBar {
+            if (!showSettings) NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
+                    colors = navColors(Accents.media),
                     icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                     label = { Text("Overview") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
+                    colors = navColors(Accents.ads),
                     icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
                     label = { Text("Reels") },
                 )
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
+                    colors = navColors(Accents.mic),
                     icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                     label = { Text("Privacy") },
                 )
             }
         },
     ) { padding ->
-        AnimatedContent(
+        if (showSettings) {
+            SettingsContent(viewModel, padding)
+        } else AnimatedContent(
             targetState = tab,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "tab",
@@ -127,20 +169,26 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                     else -> reelsTab(
                         reels = reels,
                         insights = insights,
+                        engagement = engagement,
+                        unsorted = unsorted,
                         trackedApps = trackedApps,
                         onTrackedChange = viewModel::setTracked,
+                        onTeach = { teaching = it },
                         range = range,
                         reelsEnabled = permissions.reelsAccess,
-                        capture = capture,
-                        onCaptureChange = viewModel::setCapture,
-                        onClearCapture = viewModel::clearCapture,
-                        captureFile = { viewModel.captureFile },
                     )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun navColors(accent: Color) = NavigationBarItemDefaults.colors(
+    selectedIconColor = Color.White,
+    indicatorColor = accent,
+    selectedTextColor = accent,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,17 +215,20 @@ private fun LazyListScope.overviewTab(stats: StatsUiState, range: StatsRange) {
                 formatDuration(stats.mediaTotalMs) to "media played",
                 (stats.screenByApp.firstOrNull()?.label ?: "–") to "top app",
             ),
+            gradient = Accents.overviewHero,
         )
     }
     item {
-        SectionCard("Media by app", "Time something was actually playing") {
+        SectionCard("Media by app", "Time something was actually playing", accent = Accents.media) {
             if (stats.mediaByApp.isEmpty()) EmptyHint("Nothing played yet in this range.")
             val max = stats.mediaByApp.maxOfOrNull { it.totalMs }?.coerceAtLeast(1) ?: 1
-            stats.mediaByApp.forEach { BarRow(it.label, formatDuration(it.totalMs), it.totalMs.toFloat() / max) }
+            stats.mediaByApp.forEach {
+                BarRow(it.label, formatDuration(it.totalMs), it.totalMs.toFloat() / max, TopicColors.forName(it.label))
+            }
         }
     }
     item {
-        SectionCard("Most played", "Songs, videos and episodes") {
+        SectionCard("Most played", "Songs, videos and episodes", accent = Accents.engage) {
             if (stats.topTitles.isEmpty()) EmptyHint("Play something in Spotify, YouTube or any media app.")
             stats.topTitles.forEach { row ->
                 val plays = if (row.plays > 1) " · ${row.plays}×" else ""
@@ -186,16 +237,16 @@ private fun LazyListScope.overviewTab(stats: StatsUiState, range: StatsRange) {
         }
     }
     item {
-        SectionCard("Screen time by app") {
+        SectionCard("Screen time by app", accent = Accents.screen) {
             if (stats.screenByApp.isEmpty()) EmptyHint("No app usage recorded yet.")
             val max = stats.screenByApp.maxOfOrNull { it.totalMs }?.coerceAtLeast(1) ?: 1
             stats.screenByApp.forEach {
-                BarRow(it.label, formatDuration(it.totalMs), it.totalMs.toFloat() / max, MaterialTheme.colorScheme.secondary)
+                BarRow(it.label, formatDuration(it.totalMs), it.totalMs.toFloat() / max, TopicColors.forName(it.label))
             }
         }
     }
     item {
-        SectionCard("Recently played") {
+        SectionCard("Recently played", accent = Accents.media) {
             if (stats.recent.isEmpty()) EmptyHint("Nothing yet.")
             stats.recent.forEach { row ->
                 ItemRow(row.subtitle, row.title, "${row.subtitle} · ${formatTimestamp(row.at)}", formatDuration(row.playedMs))

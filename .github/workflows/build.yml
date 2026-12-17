@@ -50,12 +50,15 @@ jobs:
           chmod 600 "$KS"
           echo "NEXIRIS_KEYSTORE=$KS" >> "$GITHUB_ENV"
 
-      - name: Test and build debug APK
+      - name: Test and build release APK
         env:
           NEXIRIS_KEYSTORE_PASSWORD: ${{ secrets.NEXIRIS_SIGNING_PASSWORD }}
           NEXIRIS_KEY_PASSWORD: ${{ secrets.NEXIRIS_SIGNING_PASSWORD }}
           NEXIRIS_KEY_ALIAS: nexiris
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK=$APK" >> "$GITHUB_ENV"
 
       - name: Remove decrypted key
         if: always()
@@ -66,17 +69,21 @@ jobs:
       - name: Check permissions (no internet)
         run: |
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
-          PERMS=$("$AAPT2" dump permissions app/build/outputs/apk/debug/app-debug.apk)
+          PERMS=$("$AAPT2" dump permissions "$APK")
           echo "$PERMS"
           if echo "$PERMS" | grep -q "android.permission.INTERNET"; then
             echo "::error::The APK requests INTERNET permission."
+            exit 1
+          fi
+          if "$AAPT2" dump badging "$APK" | grep -q "application-debuggable"; then
+            echo "::error::The APK is debuggable."
             exit 1
           fi
 
       - name: Name the APK
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          mkdir -p out && cp app/build/outputs/apk/debug/app-debug.apk "out/Nexiris-$VERSION.apk"
+          mkdir -p out && cp "$APK" "out/Nexiris-$VERSION.apk"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

@@ -15,8 +15,8 @@ android {
         applicationId = "com.nextqubit.nexiris"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
     }
 
     // A fixed key, supplied by CI from repository secrets, so each new APK installs over
@@ -37,7 +37,9 @@ android {
         debug {
             signingConfigs.findByName("stable")?.let { signingConfig = it }
         }
+        // The APK you install: not debuggable, so `adb run-as` can't read the database.
         release {
+            signingConfigs.findByName("stable")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

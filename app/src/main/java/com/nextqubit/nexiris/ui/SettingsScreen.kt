@@ -1,0 +1,251 @@
+package com.nextqubit.nexiris.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nextqubit.nexiris.BuildConfigInfo
+import com.nextqubit.nexiris.reels.CaptureStore
+import com.nextqubit.nexiris.reels.TopicClassifier
+import com.nextqubit.nexiris.util.AppSettings
+import java.io.File
+
+@Composable
+fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
+    val lock by viewModel.settings.lockEnabled.collectAsStateWithLifecycle()
+    val retention by viewModel.settings.retentionDays.collectAsStateWithLifecycle()
+    val wallpaper by viewModel.settings.wallpaperColors.collectAsStateWithLifecycle()
+    val capture by viewModel.capture.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = padding.calculateTopPadding() + 4.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            SectionCard("Privacy & security", accent = Accents.follow) {
+                SwitchRow(
+                    "App lock",
+                    "Ask for fingerprint or your screen lock when opening Nexiris, and hide it in Recents.",
+                    lock,
+                    viewModel::setLock,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Keep history for", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AppSettings.RETENTION_OPTIONS.forEach { days ->
+                            FilterChip(
+                                selected = retention == days,
+                                onClick = { viewModel.setRetention(days) },
+                                label = { Text(if (days == 0) "Forever" else if (days == 365) "1 yr" else "${days}d") },
+                            )
+                        }
+                    }
+                    Text(
+                        "Older history is deleted automatically, once a day.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(
+                    onClick = { confirmDelete = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete everything") }
+            }
+        }
+        item {
+            SectionCard("Appearance", accent = Accents.screen) {
+                SwitchRow(
+                    "Use wallpaper colours",
+                    "Off: Nexiris colours. On: colours from your wallpaper (Android 12+).",
+                    wallpaper,
+                    viewModel::setWallpaperColors,
+                )
+            }
+        }
+        item { CaptureCard(capture, viewModel::setCapture, viewModel::clearCapture) { viewModel.captureFile } }
+        item {
+            Text(
+                "Nexiris ${BuildConfigInfo.versionName(context)} · everything stays on this phone; " +
+                    "the app has no internet access.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete everything?") },
+            text = {
+                Text(
+                    "All recorded media, screen time, reels, topics you set, mic/camera history and the capture " +
+                        "file are deleted from this phone. This can't be undone. Settings and app switches are kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    viewModel.deleteEverything()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun CaptureCard(
+    capture: CaptureState,
+    onCaptureChange: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    captureFile: () -> File,
+) {
+    val context = LocalContext.current
+    SectionCard(
+        "Capture mode",
+        "For tuning detection. Records Reels/Shorts screen labels as text, no images. " +
+            "Elsewhere in those apps only layout names are kept.",
+        accent = Accents.camera,
+    ) {
+        SwitchRow("Capture", "${capture.screens} / ${CaptureStore.MAX_SCREENS} screens recorded", capture.enabled, onCaptureChange)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+                enabled = capture.screens > 0,
+                onClick = { shareCapture(context, captureFile()) },
+            ) { Text("Share capture") }
+            TextButton(enabled = capture.screens > 0, onClick = onClear) { Text("Clear") }
+        }
+    }
+}
+
+private fun shareCapture(context: Context, file: File) {
+    if (!file.exists()) return
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, "Nexiris capture")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, "Share capture").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** Shown instead of everything else while the app lock is on and not yet unlocked. */
+@Composable
+fun LockScreen(onUnlock: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+            Text("Nexiris is locked", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = onUnlock) { Text("Unlock") }
+        }
+    }
+}
+
+/** "Teach it": pick the topic for a creator. */
+@Composable
+fun TopicPickerDialog(creator: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Topic for ${creatorLabel(creator)}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "All their reels, past and future, will use this topic.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                TopicClassifier.names.forEach { topic ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable { onPick(topic) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(14.dp).clip(CircleShape).background(TopicColors.of(topic)))
+                        Spacer(Modifier.width(12.dp))
+                        Text(topic, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

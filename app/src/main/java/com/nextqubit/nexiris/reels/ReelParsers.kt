@@ -20,6 +20,8 @@ data class ScreenNode(
     val desc: String?,
     val clickable: Boolean,
     val bounds: Box,
+    /** Toggle state (isChecked || isSelected): a liked heart, a saved bookmark. */
+    val checked: Boolean = false,
 ) {
     val label: String? get() = text ?: desc
 }
@@ -34,6 +36,11 @@ data class ReelFrame(
     val adLabel: String?, // AD_SPONSORED, AD_PAID_PARTNERSHIP or AD_AFFILIATE
     val cta: String?,
     val aiContent: Boolean = false,
+    val aiProfile: Boolean = false,
+    val liked: Boolean = false,
+    val saved: Boolean = false,
+    /** ReelView.FOLLOW_* */
+    val following: Int = -1,
 ) {
     val isAd: Boolean get() = adLabel == AD_SPONSORED
 
@@ -65,6 +72,10 @@ data class ReelFrame(
         adLabel = adLabel ?: newer.adLabel,
         cta = cta ?: newer.cta,
         aiContent = aiContent || newer.aiContent,
+        aiProfile = aiProfile || newer.aiProfile,
+        liked = liked || newer.liked,
+        saved = saved || newer.saved,
+        following = if (newer.following != -1) newer.following else following,
     )
 
     companion object {
@@ -74,10 +85,16 @@ data class ReelFrame(
     }
 }
 
+/** A sheet opened on top of the current reel: you're still on that reel, engaging with it. */
+enum class Overlay { COMMENTS, SHARE }
+
 interface ReelParser {
     val packageName: String
     val displayName: String
     fun parse(nodes: List<ScreenNode>): ReelFrame? // null = not on a reels surface
+
+    /** When [parse] returns null: is a comments/share sheet covering the reel? */
+    fun overlay(nodes: List<ScreenNode>): Overlay? = null
 }
 
 object ScreenReader {
@@ -103,6 +120,7 @@ object ScreenReader {
                     desc = desc,
                     clickable = node.isClickable,
                     bounds = Box(rect.left, rect.top, rect.right, rect.bottom),
+                    checked = node.isChecked || node.isSelected,
                 )
             }
             for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let(stack::addLast)
@@ -113,7 +131,7 @@ object ScreenReader {
 
 /** Helpers shared by the app-specific parsers. */
 internal object Heuristics {
-    private val hashtagRegex = Regex("#[\\p{L}\\p{N}_]+")
+    private val hashtagRegex = Regex("#[\\p{L}\\p{M}\\p{N}_]+")
     private val avatarPrefix = Regex(
         "^(profile picture of|profile photo of|avatar of|go to channel)(\\s+|$)",
         RegexOption.IGNORE_CASE,
@@ -211,11 +229,13 @@ object InstagramParser : ReelParser {
         val authorBoxes = scoped.filter { it.id == "clips_author_info_component" }.map { it.bounds }
         var audio: String? = null
         var aiContent = false
+        var aiProfile = false
         for (n in scoped) {
             val l = n.label ?: continue
             if (n.id != null || authorBoxes.none { it.contains(n.bounds) }) continue
             when {
                 l.equals("AI content", ignoreCase = true) -> aiContent = true
+                l.equals("AI-generated profile", ignoreCase = true) -> aiProfile = true
                 audio == null && (" · " in l || l.contains("original audio", ignoreCase = true)) ->
                     audio = Heuristics.cleanAudio(l)
             }
@@ -231,7 +251,33 @@ object InstagramParser : ReelParser {
             adLabel = adLabel,
             cta = if (adLabel == ReelFrame.AD_SPONSORED) Heuristics.cta(labels) else null,
             aiContent = aiContent,
+            aiProfile = aiProfile,
+            liked = scoped.any { it.id == "like_button" && (it.checked || it.desc.isOneOf("Liked", "Unlike")) },
+            saved = scoped.any { it.id == "save_button" && (it.checked || it.desc.isOneOf("Saved", "Remove", "Remove from saved")) },
+            following = followState(scoped),
         )
+    }
+
+    /**
+     * Instagram shows an inline "Follow" button only for accounts you don't follow.
+     * "Following" means you do; no button tells us nothing for sure.
+     */
+    private fun followState(scoped: List<ScreenNode>): Int {
+        val button = scoped.firstOrNull { it.id == "inline_follow_button" } ?: return -1
+        return when {
+            button.text.equals("Follow", ignoreCase = true) -> 0
+            button.text.equals("Following", ignoreCase = true) -> 1
+            else -> -1
+        }
+    }
+
+    override fun overlay(nodes: List<ScreenNode>): Overlay? {
+        val ids = nodes.mapNotNullTo(HashSet()) { it.id }
+        return when {
+            ids.any { it.startsWith("comment_composer") || it.startsWith("layout_comment_thread") } -> Overlay.COMMENTS
+            ids.any { it.startsWith("direct_private_share") || it.startsWith("direct_share_sheet") } -> Overlay.SHARE
+            else -> null
+        }
     }
 }
 
@@ -286,9 +332,18 @@ object YouTubeParser : ReelParser {
             hashtags = Heuristics.hashtags(caption),
             adLabel = adLabel,
             cta = if (adLabel == ReelFrame.AD_SPONSORED) Heuristics.cta(labels) else null,
+            liked = scoped.any { it.checked && it.label?.startsWith("like this video", ignoreCase = true) == true },
+            saved = scoped.any { it.checked && it.label.isOneOf("Save", "Saved") },
+            following = when {
+                labels.any { it.startsWith("Subscribe to", ignoreCase = true) } -> 0
+                labels.any { it.startsWith("Unsubscribe", ignoreCase = true) || it.equals("Subscribed", ignoreCase = true) } -> 1
+                else -> -1
+            },
         )
     }
 }
+
+private fun String?.isOneOf(vararg options: String) = this != null && options.any { equals(it, ignoreCase = true) }
 
 object ReelParsers {
     val all: List<ReelParser> = listOf(InstagramParser, YouTubeParser)

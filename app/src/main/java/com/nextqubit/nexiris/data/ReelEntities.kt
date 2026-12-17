@@ -34,6 +34,57 @@ data class ReelView(
     val endedAt: Long,
     val dwellMs: Long,
     @ColumnInfo(defaultValue = "0") val aiContent: Boolean = false,
+    // Engagement while this reel was on screen (v0.5). These are the strongest ranking signals.
+    @ColumnInfo(defaultValue = "0") val liked: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val saved: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val commentsOpened: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val shareOpened: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val swipedBack: Boolean = false,
+    /** FOLLOW_* : whether you follow / subscribe to the creator, as shown on screen. */
+    @ColumnInfo(defaultValue = "-1") val following: Int = FOLLOW_UNKNOWN,
+    /** Instagram's "AI-generated profile" label: the creator itself is an AI persona. */
+    @ColumnInfo(defaultValue = "0") val aiProfile: Boolean = false,
+) {
+    val engaged: Boolean get() = liked || saved || commentsOpened || shareOpened || swipedBack
+
+    companion object {
+        const val FOLLOW_UNKNOWN = -1
+        const val FOLLOW_NO = 0
+        const val FOLLOW_YES = 1
+    }
+}
+
+/** A topic you chose for a creator ("teach it"); applies to all of their reels. */
+@Entity(tableName = "creator_topics", primaryKeys = ["packageName", "creator"])
+data class CreatorTopic(
+    val packageName: String,
+    val creator: String,
+    val topic: String,
+    val updatedAt: Long,
+)
+
+data class EngagementTotals(
+    val liked: Int,
+    val saved: Int,
+    val commentsOpened: Int,
+    val shareOpened: Int,
+    val swipedBack: Int,
+    val notFollowing: Int,
+    val followKnown: Int,
+    val aiProfile: Int,
+)
+
+data class CreatorRef(val packageName: String, val creator: String, val reels: Int, val totalMs: Long)
+
+/** Just what re-sorting topics needs. */
+data class ReelTopicRow(
+    val id: String,
+    val packageName: String,
+    val creator: String?,
+    val caption: String?,
+    val isAd: Boolean,
+    val topic: String,
+    val hashtags: String,
 )
 
 data class SurfaceSummary(
@@ -45,6 +96,7 @@ data class SurfaceSummary(
     val totalMs: Long,
 )
 data class LabelCount(val label: String, val count: Int, val totalMs: Long)
+data class CreatorCount(val packageName: String, val label: String, val count: Int, val totalMs: Long)
 
 @Dao
 interface ReelDao {
@@ -63,12 +115,12 @@ interface ReelDao {
 
     @Query(
         """
-        SELECT creator AS label, COUNT(*) AS count, SUM(dwellMs) AS totalMs FROM reel_views
+        SELECT packageName, creator AS label, COUNT(*) AS count, SUM(dwellMs) AS totalMs FROM reel_views
         WHERE startedAt >= :from AND isAd = 0 AND creator IS NOT NULL
-        GROUP BY creator ORDER BY totalMs DESC LIMIT :limit
+        GROUP BY packageName, creator ORDER BY totalMs DESC LIMIT :limit
         """
     )
-    fun topCreators(from: Long, limit: Int = 10): Flow<List<LabelCount>>
+    fun topCreators(from: Long, limit: Int = 10): Flow<List<CreatorCount>>
 
     @Query(
         """
@@ -111,6 +163,61 @@ interface ReelDao {
 
     @Query("SELECT * FROM reel_views WHERE startedAt >= :from ORDER BY startedAt")
     fun inRange(from: Long): Flow<List<ReelView>>
+
+    @Query(
+        """
+        SELECT SUM(liked) AS liked, SUM(saved) AS saved, SUM(commentsOpened) AS commentsOpened,
+            SUM(shareOpened) AS shareOpened, SUM(swipedBack) AS swipedBack,
+            SUM(CASE WHEN following = 0 THEN 1 ELSE 0 END) AS notFollowing,
+            SUM(CASE WHEN following >= 0 THEN 1 ELSE 0 END) AS followKnown,
+            SUM(aiProfile) AS aiProfile
+        FROM reel_views WHERE startedAt >= :from AND isAd = 0
+        """
+    )
+    fun engagement(from: Long): Flow<EngagementTotals?>
+
+    /** Creators whose reels you watched but whose topic is still unknown, most time first. */
+    @Query(
+        """
+        SELECT packageName, creator, COUNT(*) AS reels, SUM(dwellMs) AS totalMs FROM reel_views
+        WHERE startedAt >= :from AND isAd = 0 AND topic = 'Other' AND creator IS NOT NULL
+        GROUP BY packageName, creator ORDER BY totalMs DESC LIMIT :limit
+        """
+    )
+    fun unsortedCreators(from: Long, limit: Int = 8): Flow<List<CreatorRef>>
+
+    @Query(
+        """
+        SELECT topic FROM reel_views
+        WHERE packageName = :pkg AND creator = :creator AND topic != 'Other' AND isAd = 0
+        GROUP BY topic ORDER BY COUNT(*) DESC LIMIT 1
+        """
+    )
+    suspend fun dominantTopic(pkg: String, creator: String): String?
+
+    @Query("SELECT id, packageName, creator, caption, isAd, topic, hashtags FROM reel_views")
+    suspend fun topicRows(): List<ReelTopicRow>
+
+    @Query("UPDATE reel_views SET topic = :topic, hashtags = :hashtags WHERE id = :id")
+    suspend fun updateTopic(id: String, topic: String, hashtags: String)
+
+    @Query("SELECT * FROM creator_topics")
+    suspend fun creatorTopics(): List<CreatorTopic>
+
+    @Query("SELECT topic FROM creator_topics WHERE packageName = :pkg AND creator = :creator")
+    suspend fun creatorTopic(pkg: String, creator: String): String?
+
+    @Upsert
+    suspend fun setCreatorTopic(topic: CreatorTopic)
+
+    @Query("DELETE FROM reel_views WHERE startedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM reel_views")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM creator_topics")
+    suspend fun deleteCreatorTopics()
 
     @Query("SELECT * FROM reel_views ORDER BY startedAt DESC LIMIT :limit")
     fun recent(limit: Int = 40): Flow<List<ReelView>>
@@ -157,6 +264,46 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE `reel_views` ADD COLUMN `aiContent` INTEGER NOT NULL DEFAULT 0")
         db.execSQL(
             "UPDATE reel_views SET creator = substr(creator, 20) WHERE creator LIKE 'Profile picture of %'"
+        )
+    }
+}
+
+/**
+ * v4 → v5: engagement, follow status and AI-profile columns; mic/camera audio details;
+ * per-creator topics; ad types renamed so they don't look like content topics.
+ * Every added NOT NULL column declares the same default as its @ColumnInfo.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf("liked", "saved", "commentsOpened", "shareOpened", "swipedBack", "aiProfile").forEach {
+            db.execSQL("ALTER TABLE `reel_views` ADD COLUMN `$it` INTEGER NOT NULL DEFAULT 0")
+        }
+        db.execSQL("ALTER TABLE `reel_views` ADD COLUMN `following` INTEGER NOT NULL DEFAULT -1")
+        db.execSQL("ALTER TABLE `sensor_events` ADD COLUMN `audioSource` INTEGER")
+        db.execSQL("ALTER TABLE `sensor_events` ADD COLUMN `deviceType` INTEGER")
+        db.execSQL("ALTER TABLE `sensor_events` ADD COLUMN `silenced` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `creator_topics` (
+                `packageName` TEXT NOT NULL,
+                `creator` TEXT NOT NULL,
+                `topic` TEXT NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`packageName`, `creator`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            UPDATE reel_views SET adFormat = CASE adFormat
+                WHEN 'Shopping' THEN 'Buy / shop'
+                WHEN 'Lead / sign-up' THEN 'Sign up / lead'
+                WHEN 'Awareness / traffic' THEN 'Learn more'
+                WHEN 'App install' THEN 'Install app'
+                WHEN 'Unknown' THEN 'Boosted post'
+                ELSE adFormat END
+            WHERE isAd = 1
+            """.trimIndent()
         )
     }
 }

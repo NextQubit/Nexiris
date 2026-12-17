@@ -75,4 +75,16 @@ class FeedAnalyzerTest {
             run(10, *repeat("Food", 4_000, 10))
         assertTrue(FeedAnalyzer.analyze(views, zone).learning.isEmpty())
     }
+
+    @Test fun aLikeCountsAsASignalEvenWhenQuick() {
+        val before = run(10, *repeat("Food", 4_000, 10))
+        val liked = run(10, "Gaming" to 3_000L).map { it.copy(startedAt = before.last().endedAt, endedAt = before.last().endedAt + 3_000, liked = true) }
+        var t = liked.last().endedAt
+        val after = (List(3) { "Gaming" } + List(7) { "Food" }).map { topic ->
+            run(10, topic to 4_000L).single().copy(startedAt = t, endedAt = t + 4_000).also { t += 4_000 }
+        }
+        val learning = FeedAnalyzer.analyze(before + liked + after, zone).learning.single()
+        assertEquals("Gaming", learning.topic)
+        assertEquals(1.0, learning.avgReelsToRepeat!!, 1e-9)
+    }
 }

@@ -70,6 +70,12 @@ class UsageSync(context: Context, private val dao: AppUsageDao) {
         }
     }
 
+    /**
+     * After "Delete everything": start again from now, so already-deleted screen time isn't
+     * immediately re-imported from Android's own (multi-day) usage history.
+     */
+    fun resetCursor() = prefs.edit { putLong(KEY_CURSOR, System.currentTimeMillis()) }
+
     private companion object {
         const val KEY_CURSOR = "cursor"
         val MAX_LOOKBACK_MS = TimeUnit.DAYS.toMillis(7)
