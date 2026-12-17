@@ -96,6 +96,7 @@ data class SurfaceSummary(
     val totalMs: Long,
 )
 data class LabelCount(val label: String, val count: Int, val totalMs: Long)
+data class SurfaceTime(val surface: String, val totalMs: Long)
 data class CreatorCount(val packageName: String, val label: String, val count: Int, val totalMs: Long)
 
 @Dao
@@ -209,6 +210,10 @@ interface ReelDao {
 
     @Upsert
     suspend fun setCreatorTopic(topic: CreatorTopic)
+
+    /** Time per surface since [from]; the soft-limit engine reads this. */
+    @Query("SELECT surface, SUM(dwellMs) AS totalMs FROM reel_views WHERE startedAt >= :from GROUP BY surface")
+    suspend fun surfaceTimes(from: Long): List<SurfaceTime>
 
     @Query("DELETE FROM reel_views WHERE startedAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)

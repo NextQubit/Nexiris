@@ -15,6 +15,9 @@ import com.nextqubit.nexiris.data.SensorEvent
 import com.nextqubit.nexiris.data.SurfaceSummary
 import com.nextqubit.nexiris.privacy.AppData
 import com.nextqubit.nexiris.privacy.SensorMonitor
+import com.nextqubit.nexiris.data.NudgeEvent
+import com.nextqubit.nexiris.reels.AlgorithmAnalyzer
+import com.nextqubit.nexiris.reels.AlgorithmReport
 import com.nextqubit.nexiris.reels.FeedAnalyzer
 import com.nextqubit.nexiris.reels.FeedInsights
 import com.nextqubit.nexiris.reels.RetopicWorker
@@ -84,6 +87,23 @@ data class ReelsUiState(
 
 data class CaptureState(val enabled: Boolean = false, val screens: Int = 0)
 
+/** Today's progress towards a soft limit. [limitMs] 0 = no limit set. */
+data class LimitRing(val label: String, val usedMs: Long, val limitMs: Long) {
+    val fraction: Float get() = if (limitMs == 0L) 0f else (usedMs.toFloat() / limitMs).coerceAtMost(1.5f)
+}
+
+data class IntentionOutcome(val intention: String, val sessions: Int, val avgMs: Long)
+data class TopicMood(val topic: String, val sessions: Int, val avgMood: Double)
+
+data class WellbeingUiState(
+    val nudgesShown: Int = 0,
+    val nudgesClosed: Int = 0,
+    val zombieNudges: Int = 0,
+    val intentions: List<IntentionOutcome> = emptyList(),
+    val moodCounts: Triple<Int, Int, Int> = Triple(0, 0, 0), // better, same, worse
+    val moodByTopic: List<TopicMood> = emptyList(),
+)
+
 /**
  * One mic/camera use. [kind] is what we can tell about it:
  * "Microphone" (a real mic input), "Audio capture" (audio that isn't from a mic, e.g. capturing
@@ -136,6 +156,9 @@ data class StatsUiState(
     val screenByApp: List<AppTime> = emptyList(),
 )
 
+const val INSTAGRAM = "com.instagram.android"
+const val YOUTUBE = "com.google.android.youtube"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val container = app.container
@@ -145,6 +168,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val captureStore = container.captureStore
     private val sensorDao = container.database.sensorDao()
     private val trackedAppsStore = container.trackedApps
+    val settings = container.settings
     private val labels = container.appLabels
 
     private val _range = MutableStateFlow(StatsRange.TODAY)
@@ -286,6 +310,68 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Insights (always the last 7 days, one app at a time) ----
+
+    private val _insightsApp = MutableStateFlow(INSTAGRAM)
+    val insightsApp: StateFlow<String> = _insightsApp.asStateFlow()
+    fun setInsightsApp(pkg: String) {
+        _insightsApp.value = pkg
+    }
+
+    private val weekReels = _insightsApp.flatMapLatest { pkg ->
+        reelDao.inRange(StatsRange.WEEK.startMillis()).map { list -> list.filter { it.packageName == pkg } }
+    }
+
+    val algorithm: StateFlow<AlgorithmReport> = weekReels
+        .map { AlgorithmAnalyzer.analyze(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlgorithmReport())
+
+    val weekPatterns: StateFlow<FeedInsights> = weekReels
+        .map { FeedAnalyzer.analyze(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedInsights())
+
+    private val wellbeingDao = container.database.wellbeingDao()
+
+    val wellbeing: StateFlow<WellbeingUiState> = combine(
+        wellbeingDao.notes(StatsRange.WEEK.startMillis()),
+        wellbeingDao.nudges(StatsRange.WEEK.startMillis()),
+        reelDao.inRange(StatsRange.WEEK.startMillis()),
+    ) { notes, nudges, reels ->
+        val finished = notes.filter { it.endedAt != null }
+        WellbeingUiState(
+            nudgesShown = nudges.size,
+            nudgesClosed = nudges.count { it.choice == NudgeEvent.CHOICE_CLOSE },
+            zombieNudges = nudges.count { it.kind == NudgeEvent.KIND_ZOMBIE },
+            intentions = finished.filter { it.intention != null }.groupBy { it.intention!! }.map { (k, l) ->
+                IntentionOutcome(k, l.size, l.sumOf { it.endedAt!! - it.startedAt } / l.size)
+            },
+            moodCounts = Triple(notes.count { it.mood == 1 }, notes.count { it.mood == 0 }, notes.count { it.mood == -1 }),
+            moodByTopic = finished.filter { it.mood != null }.mapNotNull { n ->
+                // The topic you spent most time on in that session.
+                reels.filter { it.packageName == n.packageName && it.startedAt in n.startedAt..n.endedAt!! && it.topic != TopicClassifier.OTHER }
+                    .groupBy { it.topic }.maxByOrNull { (_, l) -> l.sumOf { it.dwellMs } }?.key?.let { it to n.mood!! }
+            }.groupBy({ it.first }, { it.second }).map { (topic, moods) -> TopicMood(topic, moods.size, moods.average()) }
+                .sortedBy { it.avgMood },
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WellbeingUiState())
+
+    // ---- Limits today (Overview rings) ----
+
+    val limits: StateFlow<List<LimitRing>> = combine(
+        reelDao.summary(StatsRange.TODAY.startMillis()),
+        settings.reelsLimit.flow,
+        settings.shortsLimit.flow,
+    ) { summary, reelsMin, shortsMin ->
+        val ig = summary.filter { it.surface.startsWith("Instagram") }.sumOf { it.totalMs }
+        val yt = summary.filter { it.surface.startsWith("YouTube") }.sumOf { it.totalMs }
+        listOf(
+            LimitRing("Instagram Reels", ig, reelsMin * 60_000L),
+            LimitRing("YouTube Shorts", yt, shortsMin * 60_000L),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val engagement: StateFlow<EngagementTotals?> = _range
         .flatMapLatest { reelDao.engagement(it.startMillis()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -301,8 +387,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             RetopicWorker.enqueue(getApplication())
         }
     }
-
-    val settings = container.settings
 
     fun setLock(enabled: Boolean) = settings.setLockEnabled(enabled)
     fun setRetention(days: Int) {

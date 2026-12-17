@@ -22,7 +22,11 @@ It's meant to be sideloaded, not published on the Play Store, so it's free to us
   per day, sessions (rabbit holes, late night), and skip rate by topic.
 - **Privacy tab**: when the mic or a camera was in use (with the app on screen, and a flag if the
   screen was off), and per-app background data use from Android's network accounting.
-- **Stats screen**: Overview, Reels and Privacy tabs, today or the last 7 days.
+- **Soft limits**: daily limits for Reels/Shorts with a pause screen (Continue always works),
+  zombie-scroll nudge, optional bedtime, intention and mood prompts.
+- **Insights**: how the algorithm treats you (signals it listens to, memory, retention rescue,
+  session depth and ads, its picture of you, variety, pushed creators) plus habits.
+- **Stats screen**: Overview, Reels, Insights and Privacy tabs.
 - **Capture mode**: records Reels/Shorts screen labels as text so detection can be tuned to a device.
 
 All data stays on the phone in a local Room database. Nothing is uploaded anywhere.

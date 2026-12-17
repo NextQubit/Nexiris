@@ -237,3 +237,31 @@ fun EmptyHint(text: String) {
 fun creatorLabel(creator: String): String = if (' ' in creator) creator else "@$creator"
 
 fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+
+/** A progress ring for a daily soft limit. Turns coral once past the limit. */
+@Composable
+fun LimitRingView(ring: LimitRing, modifier: Modifier = Modifier) {
+    val over = ring.limitMs > 0 && ring.usedMs >= ring.limitMs
+    val color = if (over) Accents.ads else if (ring.label.startsWith("Instagram")) Color(0xFFE1306C) else Color(0xFFFF0033)
+    val track = color.copy(alpha = 0.16f)
+    val sweep by animateFloatAsState(ring.fraction.coerceAtMost(1f) * 360f, label = "ring")
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(112.dp)) {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawArc(track, startAngle = -90f, sweepAngle = 360f, useCenter = false, style = stroke)
+                if (ring.limitMs > 0) drawArc(color, startAngle = -90f, sweepAngle = sweep, useCenter = false, style = stroke)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(com.nextqubit.nexiris.util.formatDuration(ring.usedMs), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (ring.limitMs > 0) "of ${com.nextqubit.nexiris.util.formatDuration(ring.limitMs)}" else "no limit",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(ring.label, style = MaterialTheme.typography.labelLarge)
+    }
+}
