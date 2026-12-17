@@ -39,6 +39,16 @@ Findings from the second device capture (v0.4.0, Instagram, ~20 reels).
         names for whatever is still "Other".
   - [ ] Re-sort existing history whenever topics improve (captions are already stored).
 
+### From day-1 screenshots
+- [ ] **Hindi hashtags truncated** ("#प", "#ऋष"): hashtag regex `[\p{L}\p{N}_]` stops at Devanagari
+      vowel signs (combining marks). Add `\p{M}`; re-extract hashtags from stored captions.
+- [ ] **Hide generic hashtags** (#shorts, #viral, #reels, #fyp, #trending, #explore…).
+- [ ] **Creator display**: no "@" for display names with spaces (YouTube channel names);
+      "1 reels" → "1 reel".
+- [ ] **Hero pill truncation**: "109 · 22%" is cut to "109 ·". Show the count, with "22% of reels"
+      as the label.
+- [ ] Rename ad *type* "Shopping" vs topic "Shopping & deals" so the two lists don't look alike.
+
 ### Privacy tab accuracy
 - [ ] **Mic events are over-counted.** On device: ~259 "microphone" events while Instagram was on
       screen, one per reel (10–22 s each, i.e. the reel's length). Likely playback capture
