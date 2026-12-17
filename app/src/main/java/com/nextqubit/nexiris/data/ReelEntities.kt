@@ -109,6 +109,9 @@ interface ReelDao {
     )
     fun topAdvertisers(from: Long, limit: Int = 10): Flow<List<LabelCount>>
 
+    @Query("SELECT * FROM reel_views WHERE startedAt >= :from ORDER BY startedAt")
+    fun inRange(from: Long): Flow<List<ReelView>>
+
     @Query("SELECT * FROM reel_views ORDER BY startedAt DESC LIMIT :limit")
     fun recent(limit: Int = 40): Flow<List<ReelView>>
 }

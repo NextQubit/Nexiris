@@ -6,7 +6,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.nextqubit.nexiris.data.NexirisDatabase
+import com.nextqubit.nexiris.privacy.DataUsage
 import com.nextqubit.nexiris.reels.CaptureStore
+import com.nextqubit.nexiris.reels.TrackedApps
 import com.nextqubit.nexiris.tracking.UsageSync
 import com.nextqubit.nexiris.tracking.UsageSyncWorker
 import com.nextqubit.nexiris.util.AppLabels
@@ -18,6 +20,8 @@ class AppContainer(context: Context) {
     val usageSync = UsageSync(context, database.appUsageDao())
     val appLabels = AppLabels(context)
     val captureStore = CaptureStore(context)
+    val trackedApps = TrackedApps(context)
+    val dataUsage = DataUsage(context, appLabels)
 }
 
 class NexirisApp : Application() {

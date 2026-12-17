@@ -76,6 +76,7 @@ data class ReelFrame(
 
 interface ReelParser {
     val packageName: String
+    val displayName: String
     fun parse(nodes: List<ScreenNode>): ReelFrame? // null = not on a reels surface
 }
 
@@ -181,6 +182,7 @@ internal object Heuristics {
  */
 object InstagramParser : ReelParser {
     override val packageName = "com.instagram.android"
+    override val displayName = "Instagram"
     private val reelBy = Regex("^(Sponsored )?Reel by (.+?)\\. Double tap", RegexOption.IGNORE_CASE)
 
     override fun parse(nodes: List<ScreenNode>): ReelFrame? {
@@ -242,6 +244,7 @@ object InstagramParser : ReelParser {
  */
 object YouTubeParser : ReelParser {
     override val packageName = "com.google.android.youtube"
+    override val displayName = "YouTube"
     private val skip = setOf("earns commission", "tap to watch live", "live", "view product", "show more")
 
     override fun parse(nodes: List<ScreenNode>): ReelFrame? {

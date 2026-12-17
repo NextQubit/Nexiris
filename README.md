@@ -17,7 +17,12 @@ It's meant to be sideloaded, not published on the Play Store, so it's free to us
 - **Ads**: Instagram "Ad"/"Sponsored" and YouTube "Sponsored" reels, sorted by the ad's button
   (app install, shopping, lead/sign-up, awareness) and by what they sell; creator promos (paid
   partnerships, affiliate product tags) counted separately.
-- **Stats screen**: Overview and Reels tabs, today or the last 7 days.
+- **Per-app consent**: the Reels reader only reads apps you switch on (all off by default).
+- **Feed patterns**: how fast the feed serves more of a topic after you linger on it, top topic
+  per day, sessions (rabbit holes, late night), and skip rate by topic.
+- **Privacy tab**: when the mic or a camera was in use (with the app on screen, and a flag if the
+  screen was off), and per-app background data use from Android's network accounting.
+- **Stats screen**: Overview, Reels and Privacy tabs, today or the last 7 days.
 - **Capture mode**: records Reels/Shorts screen labels as text so detection can be tuned to a device.
 
 All data stays on the phone in a local Room database. Nothing is uploaded anywhere.

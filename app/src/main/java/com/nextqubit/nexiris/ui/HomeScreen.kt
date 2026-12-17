@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,6 +64,10 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val reels by viewModel.reels.collectAsStateWithLifecycle()
     val capture by viewModel.capture.collectAsStateWithLifecycle()
+    val insights by viewModel.insights.collectAsStateWithLifecycle()
+    val privacy by viewModel.privacy.collectAsStateWithLifecycle()
+    val data by viewModel.data.collectAsStateWithLifecycle()
+    val trackedApps by viewModel.trackedApps.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -72,7 +77,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text(if (tab == 0) "Your day" else "Reels & Shorts") },
+                title = { Text(listOf("Your day", "Reels & Shorts", "Privacy")[tab]) },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -89,6 +94,12 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                     onClick = { tab = 1 },
                     icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
                     label = { Text("Reels") },
+                )
+                NavigationBarItem(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    label = { Text("Privacy") },
                 )
             }
         },
@@ -110,11 +121,14 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             ) {
                 if (!permissions.allDone) item { SetupCard(permissions) }
                 item { RangeSelector(range, viewModel::setRange) }
-                if (current == 0) {
-                    overviewTab(stats, range)
-                } else {
-                    reelsTab(
+                when (current) {
+                    0 -> overviewTab(stats, range)
+                    2 -> privacyTab(privacy, data, range, permissions.mediaAccess, permissions.usageAccess)
+                    else -> reelsTab(
                         reels = reels,
+                        insights = insights,
+                        trackedApps = trackedApps,
+                        onTrackedChange = viewModel::setTracked,
                         range = range,
                         reelsEnabled = permissions.reelsAccess,
                         capture = capture,

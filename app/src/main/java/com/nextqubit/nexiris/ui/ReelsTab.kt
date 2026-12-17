@@ -24,12 +24,21 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.nextqubit.nexiris.data.LabelCount
 import com.nextqubit.nexiris.reels.CaptureStore
+import com.nextqubit.nexiris.reels.FeedAnalyzer
+import com.nextqubit.nexiris.reels.FeedInsights
+import com.nextqubit.nexiris.reels.TrackedApps
 import com.nextqubit.nexiris.util.formatDuration
 import com.nextqubit.nexiris.util.formatTimestamp
 import java.io.File
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
 
 internal fun LazyListScope.reelsTab(
     reels: ReelsUiState,
+    insights: FeedInsights,
+    trackedApps: List<TrackedApps.Entry>,
+    onTrackedChange: (String, Boolean) -> Unit,
     range: StatsRange,
     reelsEnabled: Boolean,
     capture: CaptureState,
@@ -40,6 +49,7 @@ internal fun LazyListScope.reelsTab(
     if (!reelsEnabled) {
         item { EmptyHint("Turn on \"Reels tracking\" in the setup card above to start counting Reels and Shorts.") }
     }
+    item { TrackedAppsCard(trackedApps, onTrackedChange) }
 
     item {
         HeroCard(
@@ -68,6 +78,8 @@ internal fun LazyListScope.reelsTab(
             }
         }
     }
+
+    feedPatterns(insights)
 
     item {
         SectionCard("What you watch", "Topics guessed from captions and hashtags") {
@@ -133,6 +145,128 @@ internal fun LazyListScope.reelsTab(
     }
 
     item { CaptureCard(capture, onCaptureChange, onClearCapture, captureFile) }
+}
+
+@Composable
+private fun TrackedAppsCard(apps: List<TrackedApps.Entry>, onChange: (String, Boolean) -> Unit) {
+    SectionCard(
+        "Apps Nexiris may read",
+        "Reels reading only happens in apps switched on here. Everything stays on this phone.",
+    ) {
+        apps.forEach { app ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(app.name, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when {
+                            !app.installed -> "Not installed"
+                            app.enabled -> "Reading Reels/Shorts screens"
+                            else -> "Off: nothing is read"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = app.enabled,
+                    enabled = app.installed || app.enabled,
+                    onCheckedChange = { onChange(app.packageName, it) },
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.feedPatterns(insights: FeedInsights) {
+    if (insights.sessions.isEmpty()) return
+
+    item {
+        SectionCard(
+            "How fast your feed learns",
+            "After you linger on a reel (2× your usual time), what share of the next " +
+                "${FeedAnalyzer.WINDOW} reels were the same topic, compared with normal",
+        ) {
+            if (insights.learning.isEmpty()) {
+                EmptyHint("Not enough lingering yet. Patterns show up after a few longer views.")
+            }
+            insights.learning.take(6).forEach { t ->
+                val after = (t.afterShare * 100).roundToInt()
+                val base = (t.baselineShare * 100).roundToInt()
+                val lift = if (t.baselineShare > 0) "%.1f×".format(t.lift) else "new"
+                BarRow(
+                    label = t.topic,
+                    trailing = "$base% → $after%  ($lift)",
+                    fraction = t.afterShare.toFloat(),
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Text(
+                    "${t.lingers} linger${if (t.lingers == 1) "" else "s"}" +
+                        (t.avgReelsToRepeat?.let { " · next one after ~${it.roundToInt()} swipes" } ?: " · didn't come back"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (insights.topTopicByDay.size > 1) {
+                SubHeader("Top topic each day")
+                insights.topTopicByDay.forEach { d ->
+                    BarRow(
+                        "${d.day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())} · ${d.topic}",
+                        "${(d.share * 100).roundToInt()}% of ${d.reels}",
+                        d.share.toFloat(),
+                        MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+        }
+    }
+
+    item {
+        SectionCard("Sessions", "A session ends after 3 minutes without a reel") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("${insights.sessions.size}", "sessions", Modifier.weight(1f))
+                MiniStat(formatDuration(insights.avgSessionMs), "average", Modifier.weight(1f))
+                MiniStat("${insights.rabbitHoles}", "rabbit holes", Modifier.weight(1f))
+                MiniStat("${insights.lateNightSessions}", "late night", Modifier.weight(1f))
+            }
+            insights.longestSession?.let { s ->
+                Text(
+                    "Longest: ${formatDuration(s.totalMs)} and ${s.reels} reels on ${s.surface}, " +
+                        "from ${formatTimestamp(s.startedAt)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                "Rabbit hole = 20+ minutes or 60+ reels in one go. Late night = started 11 pm–5 am.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    item {
+        SectionCard(
+            "Skips",
+            "${(insights.skipRate * 100).roundToInt()}% of reels swiped away within 2 seconds",
+        ) {
+            if (insights.skipsByTopic.isEmpty()) EmptyHint("Needs a few more reels per topic.")
+            insights.skipsByTopic.take(8).forEach { t ->
+                BarRow(
+                    t.topic,
+                    "${(t.skipRate * 100).roundToInt()}% skipped · avg ${formatDuration(t.avgDwellMs)}",
+                    t.skipRate.toFloat(),
+                    MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
