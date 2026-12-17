@@ -64,7 +64,7 @@ class ParsersTest {
         assertEquals("shirt_brand", f.creator)
         assertTrue(f.isAd)
         assertEquals("Shop now", f.cta)
-        assertEquals("Shopping", AdClassifier.formatFor(f.cta))
+        assertEquals("Buy / shop", AdClassifier.formatFor(f.cta))
     }
 
     @Test fun instagramIgnoresTheNextReelPeekingIn() {

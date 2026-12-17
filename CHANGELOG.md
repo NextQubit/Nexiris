@@ -1,0 +1,65 @@
+# Changelog
+
+## 0.5.0 — 17 Dec 2026
+
+### Fixed
+- **No more double-counted reels.** Opening comments or the share sheet keeps the reel open, and a
+  reel that comes back within a minute (quick trip to another app, swiping back) continues its
+  earlier view instead of being counted again.
+- **Hindi hashtags** are read in full (e.g. `#ऋषिकेश`, not `#ऋष`); existing ones are re-read.
+- **Mic over-counting:** each mic/camera event now records where the audio came from. "MIC" means
+  a real microphone; "AUDIO" is audio capture that isn't the mic (e.g. of what's playing).
+- "Unknown" app is now labelled **"Phone locked / idle"**; short camera use on the home screen is
+  marked **"probably Face Unlock"**.
+- Ads number on the Reels header no longer cut off; creator names with spaces (YouTube channels)
+  shown without "@"; "1 reel" instead of "1 reels".
+
+### New
+- **Engagement tracking** per reel: liked, saved, comments opened, shared, swiped back.
+- **Who fills your feed:** % of reels from accounts you don't follow, and reels from
+  **AI-generated profiles**.
+- **How fast your feed learns** now reacts to engagement as well as to lingering.
+- **Better topics:** a creator's usual topic fills in vague captions ("creator memory"), and you
+  can **tap any creator to set their topic** ("Help sort Other", Top creators). Your whole history
+  is re-sorted.
+- Generic hashtags (#shorts, #viral, #reels, #fyp…) hidden and ignored for topics.
+- Ad types renamed so they don't look like topics: Install app, Buy / shop, Sign up / lead,
+  Learn more, **Boosted post** (ads with no button). "I'm interested" recognised.
+- **Settings** (gear icon): app lock, history retention, Delete everything, wallpaper colours,
+  capture mode.
+
+### Security
+- **App lock:** fingerprint or screen lock to open Nexiris; locks again 30 s after leaving; hidden
+  from the Recents preview while on.
+- **Keep history for** 30 / 90 / 180 days / 1 year / forever, with automatic daily clean-up.
+- **Delete everything** button.
+- The installed APK is now a **release build** (not debuggable), so a computer with USB debugging
+  can't copy the database. CI fails if the APK is ever debuggable or requests internet access.
+
+### Look
+- Nexiris colours by default (teal, violet, coral) instead of wallpaper greys; vivid gradient
+  headers, one colour per topic, coloured bars, avatars, badges and navigation.
+
+### Deferred to 0.6
+- Optional cloud AI topics (needs internet, so it will ship as a separate build).
+- Exact app attribution for mic use (needs Android access still to be verified).
+
+## 0.4.0 — 16 Dec 2026
+- Per-app consent for the Reels reader (all apps off by default).
+- Feed patterns: how fast the feed learns, top topic per day, sessions, rabbit holes, late night,
+  skips by topic.
+- Privacy tab: mic/camera use log and per-app background data.
+- Encrypted CI signing key so updates install over each other.
+
+## 0.3.0 — 16 Dec 2026
+- Detection tuned with a device capture: real creators, captions, songs, "AI content", ads by
+  "Ad"/"Sponsored" badge; YouTube Shorts no longer triggered by search/camera; YouTube Live;
+  affiliate product tags.
+- Android 16-style UI: bottom navigation, large title, Today / 7 days toggle, hero cards.
+
+## 0.2.0 — 16 Dec 2026
+- Reels & Shorts tracking with an Accessibility service: reels count, time per reel, creators,
+  hashtags, topics, ads by type, capture mode.
+
+## 0.1.0 — 16 Dec 2026
+- Media log (what played, in which app, for how long), per-app screen time, stats screen.
