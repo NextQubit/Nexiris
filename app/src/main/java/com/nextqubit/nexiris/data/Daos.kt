@@ -37,6 +37,12 @@ interface PlaybackDao {
         """
     )
     fun recent(limit: Int = 30): Flow<List<PlaybackEntry>>
+
+    @Query("DELETE FROM playback WHERE startedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM playback")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -53,4 +59,10 @@ interface AppUsageDao {
         """
     )
     fun totalsByApp(from: Long): Flow<List<PackageTotal>>
+
+    @Query("DELETE FROM app_usage WHERE startedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM app_usage")
+    suspend fun deleteAll()
 }

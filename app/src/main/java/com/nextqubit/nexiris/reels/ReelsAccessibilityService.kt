@@ -16,12 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /**
- * Watches Instagram Reels and YouTube Shorts only. Events from every other app are
- * dropped on arrival, apart from noticing that you switched away (which ends the
- * current reel). Nothing is read from other apps and nothing leaves the phone.
+ * Reads Reels/Shorts screens in the apps you switched on, and nothing else. Events from other
+ * apps are dropped on arrival, apart from noticing that you switched away (which ends the
+ * current reel). Nothing leaves the phone.
  */
 class ReelsAccessibilityService : AccessibilityService() {
 
@@ -30,10 +29,7 @@ class ReelsAccessibilityService : AccessibilityService() {
     private val dao by lazy { container.database.reelDao() }
     private val capture by lazy { container.captureStore }
     private val trackedApps by lazy { container.trackedApps }
-
-    private var current: ReelFrame? = null
-    private var currentPackage: String? = null
-    private var currentStartedAt = 0L
+    private val tracker = ReelTracker()
     private var processScheduled = false
 
     private val processRunnable = Runnable {
@@ -44,14 +40,14 @@ class ReelsAccessibilityService : AccessibilityService() {
     /** Re-checks the screen now and then while a reel is open, in case no events arrive. */
     private val tick = object : Runnable {
         override fun run() {
-            if (current != null) scheduleProcess()
+            if (tracker.hasOpenReel) scheduleProcess()
             handler.postDelayed(this, TICK_MS)
         }
     }
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            closeCurrent(System.currentTimeMillis())
+            save(tracker.onLeave(System.currentTimeMillis()))
         }
     }
 
@@ -70,15 +66,15 @@ class ReelsAccessibilityService : AccessibilityService() {
         if (ReelParsers.forPackage(pkg) != null && trackedApps.isEnabled(pkg)) {
             scheduleProcess()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isOverlay(pkg)) {
-            // Switched to some other app: the reel on screen is over.
-            closeCurrent(System.currentTimeMillis())
+            // Switched to some other app: the reel on screen is over (it can still resume).
+            save(tracker.onLeave(System.currentTimeMillis()))
         }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        closeCurrent(System.currentTimeMillis())
+        save(tracker.onLeave(System.currentTimeMillis()))
         runCatching { unregisterReceiver(screenOffReceiver) }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -98,64 +94,63 @@ class ReelsAccessibilityService : AccessibilityService() {
         // Only apps you switched on are read; any other app just ends the current reel.
         val parser = ReelParsers.forPackage(pkg)?.takeIf { trackedApps.isEnabled(it.packageName) }
         if (parser == null || pkg == null) {
-            if (pkg != null && !isOverlay(pkg)) closeCurrent(now)
+            if (pkg != null && !isOverlay(pkg)) save(tracker.onLeave(now))
             return
         }
 
         val nodes = ScreenReader.collect(root)
         val frame = parser.parse(nodes)
-        if (capture.enabled) {
-            io.launch { capture.record(pkg, nodes, frame) }
-        }
+        if (capture.enabled) io.launch { capture.record(pkg, nodes, frame) }
 
-        if (frame == null) {
-            closeCurrent(now) // in the app, but not on Reels/Shorts
-            return
-        }
-        if (frame.key == null) return // on Reels but details not loaded yet
-
-        val open = current
-        if (open != null && currentPackage == pkg && open.isSameReelAs(frame)) {
-            current = open.mergedWith(frame)
-        } else {
-            closeCurrent(now)
-            current = frame
-            currentPackage = pkg
-            currentStartedAt = now
+        when {
+            frame == null -> {
+                // A comments/share sheet over the reel keeps it open; anything else ends it.
+                val overlay = parser.overlay(nodes)
+                if (overlay != null) tracker.onOverlay(overlay) else save(tracker.onLeave(now))
+            }
+            frame.key == null -> Unit // on Reels, details not loaded yet
+            else -> save(tracker.onFrame(pkg, frame, now))
         }
     }
 
-    private fun closeCurrent(now: Long) {
-        val frame = current ?: return
-        val pkg = currentPackage ?: return
-        val started = currentStartedAt
-        current = null
-        currentPackage = null
+    private fun save(reels: List<TrackedReel>) {
+        for (r in reels) io.launch { dao.upsert(toView(r)) }
+    }
 
-        val dwell = now - started
-        if (dwell < MIN_DWELL_MS) return // flicked past without it really showing
-
-        val text = listOfNotNull(frame.caption, frame.creator, frame.hashtags.joinToString(" ")).joinToString(" ")
-        val view = ReelView(
-            id = UUID.randomUUID().toString(),
-            packageName = pkg,
-            surface = frame.surface,
-            creator = frame.creator,
-            caption = frame.caption,
-            audio = frame.audio,
-            hashtags = frame.hashtags.joinToString(" "),
-            topic = TopicClassifier.classify(text),
-            isAd = frame.isAd,
-            adLabel = frame.adLabel,
-            adCta = frame.cta.takeIf { frame.isAd },
-            adFormat = if (frame.isAd) AdClassifier.formatFor(frame.cta) else null,
-            adCategory = if (frame.isAd) AdClassifier.categoryFor(text) else null,
-            startedAt = started,
-            endedAt = now,
-            dwellMs = dwell,
-            aiContent = frame.aiContent,
+    /** Topic: your choice for this creator, else keywords, else the creator's usual topic. */
+    private suspend fun toView(r: TrackedReel): ReelView {
+        val f = r.frame
+        val text = listOfNotNull(f.caption, f.creator, f.hashtags.joinToString(" ")).joinToString(" ")
+        val topic = f.creator?.let { dao.creatorTopic(r.packageName, it) }
+            ?: TopicClassifier.classify(text).takeIf { it != TopicClassifier.OTHER }
+            ?: f.creator?.let { dao.dominantTopic(r.packageName, it) }
+            ?: TopicClassifier.OTHER
+        return ReelView(
+            id = r.id,
+            packageName = r.packageName,
+            surface = f.surface,
+            creator = f.creator,
+            caption = f.caption,
+            audio = f.audio,
+            hashtags = f.hashtags.joinToString(" "),
+            topic = topic,
+            isAd = f.isAd,
+            adLabel = f.adLabel,
+            adCta = f.cta.takeIf { f.isAd },
+            adFormat = if (f.isAd) AdClassifier.formatFor(f.cta) else null,
+            adCategory = if (f.isAd) AdClassifier.categoryFor(text) else null,
+            startedAt = r.startedAt,
+            endedAt = r.endedAt,
+            dwellMs = r.dwellMs,
+            aiContent = f.aiContent,
+            liked = f.liked,
+            saved = f.saved,
+            commentsOpened = r.commentsOpened,
+            shareOpened = r.shareOpened,
+            swipedBack = r.swipedBack,
+            following = f.following,
+            aiProfile = f.aiProfile,
         )
-        io.launch { dao.upsert(view) }
     }
 
     /** Keyboards and the system UI pop over apps without you actually leaving them. */
@@ -167,6 +162,5 @@ class ReelsAccessibilityService : AccessibilityService() {
     private companion object {
         const val DEBOUNCE_MS = 250L
         const val TICK_MS = 5_000L
-        const val MIN_DWELL_MS = 300L
     }
 }

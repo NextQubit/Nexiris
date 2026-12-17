@@ -9,6 +9,17 @@ object TopicClassifier {
 
     const val OTHER = "Other"
 
+    /** All topics, for "teach it" pickers. */
+    val names: List<String> by lazy { topics.map { it.first } }
+
+    /** Hashtags that say nothing about the content; hidden from stats and ignored for topics. */
+    val genericHashtags = setOf(
+        "#shorts", "#short", "#viral", "#viralvideo", "#viralreels", "#reels", "#reel", "#reelsinstagram",
+        "#instagram", "#instagood", "#fyp", "#foryou", "#foryoupage", "#explore", "#explorepage",
+        "#trending", "#trend", "#youtube", "#youtubeshorts", "#ytshorts", "#feed", "#instareels",
+        "#reelitfeelit", "#love", "#like", "#follow", "#likeforlikes", "#followforfollowback",
+    )
+
     private val topics: List<Pair<String, List<String>>> = listOf(
         "Comedy & memes" to listOf(
             "funny", "comedy", "meme", "memes", "lol", "lmao", "prank", "jokes", "joke", "relatable",
@@ -94,7 +105,7 @@ object TopicClassifier {
      */
     fun classify(text: String): String {
         if (text.isBlank()) return OTHER
-        val haystack = text.lowercase()
+        val haystack = text.lowercase().split(Regex("\\s+")).filterNot { it in genericHashtags }.joinToString(" ")
         val tokens = haystack.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
         fun matches(kw: String): Boolean = when {
@@ -118,22 +129,28 @@ object TopicClassifier {
 
 object AdClassifier {
 
-    /** Call-to-action button texts seen on Reels/Shorts ads, mapped to the ad's goal. */
+    const val BOOSTED_POST = "Boosted post"
+
+    /**
+     * Call-to-action button texts seen on Reels/Shorts ads, mapped to the ad's goal. Names are
+     * chosen so they don't read like content topics ("Buy / shop", not "Shopping").
+     */
     private val ctaFormats: List<Pair<String, List<String>>> = listOf(
-        "App install" to listOf("install", "install now", "download", "get app", "play game", "play now", "use app"),
-        "Shopping" to listOf("shop now", "buy now", "order now", "get offer", "see menu", "view products", "shop"),
-        "Lead / sign-up" to listOf(
+        "Install app" to listOf("install", "install now", "download", "get app", "play game", "play now", "use app"),
+        "Buy / shop" to listOf("shop now", "buy now", "order now", "get offer", "see menu", "view products", "shop"),
+        "Sign up / lead" to listOf(
             "sign up", "apply now", "get quote", "book now", "contact us", "send message",
-            "call now", "subscribe", "register", "get started", "whatsapp",
+            "call now", "subscribe", "register", "get started", "whatsapp", "i'm interested", "i’m interested",
         ),
-        "Awareness / traffic" to listOf("learn more", "visit site", "watch more", "see more", "open", "visit website"),
+        "Learn more" to listOf("learn more", "visit site", "watch more", "see more", "open", "visit website"),
     )
 
     val knownCtas: Set<String> = ctaFormats.flatMap { it.second }.toSet()
 
+    /** No button usually means a boosted post rather than a purpose-built ad. */
     fun formatFor(cta: String?): String {
-        val c = cta?.lowercase()?.trim() ?: return "Unknown"
-        return ctaFormats.firstOrNull { (_, list) -> list.any { c == it || c.startsWith(it) } }?.first ?: "Unknown"
+        val c = cta?.lowercase()?.trim() ?: return BOOSTED_POST
+        return ctaFormats.firstOrNull { (_, list) -> list.any { c == it || c.startsWith(it) } }?.first ?: BOOSTED_POST
     }
 
     /** What the ad is selling. Finance gets its own bucket because loan/trading ads are so common. */

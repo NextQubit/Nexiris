@@ -70,6 +70,7 @@ class CaptureStore(context: Context) {
                             .put("text", n.text ?: JSONObject.NULL)
                             .put("desc", n.desc ?: JSONObject.NULL)
                             .put("click", n.clickable)
+                            .put("on", n.checked)
                             .put("b", JSONArray(listOf(n.bounds.left, n.bounds.top, n.bounds.right, n.bounds.bottom)))
                     )
                 }

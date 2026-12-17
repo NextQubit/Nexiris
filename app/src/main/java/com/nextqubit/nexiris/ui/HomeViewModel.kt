@@ -7,14 +7,22 @@ import com.nextqubit.nexiris.container
 import com.nextqubit.nexiris.data.LabelCount
 import com.nextqubit.nexiris.data.PackageTotal
 import com.nextqubit.nexiris.data.PlaybackEntry
+import com.nextqubit.nexiris.data.CreatorCount
+import com.nextqubit.nexiris.data.CreatorRef
+import com.nextqubit.nexiris.data.CreatorTopic
+import com.nextqubit.nexiris.data.EngagementTotals
 import com.nextqubit.nexiris.data.SensorEvent
 import com.nextqubit.nexiris.data.SurfaceSummary
 import com.nextqubit.nexiris.privacy.AppData
+import com.nextqubit.nexiris.privacy.SensorMonitor
 import com.nextqubit.nexiris.reels.FeedAnalyzer
 import com.nextqubit.nexiris.reels.FeedInsights
+import com.nextqubit.nexiris.reels.RetopicWorker
+import com.nextqubit.nexiris.reels.TopicClassifier
 import com.nextqubit.nexiris.reels.TrackedApps
 import com.nextqubit.nexiris.data.TitleTotal
 import com.nextqubit.nexiris.util.PermissionState
+import com.nextqubit.nexiris.util.DataKeeper
 import com.nextqubit.nexiris.util.Permissions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,7 +70,7 @@ data class ReelsUiState(
     val totalAiContent: Int = 0,
     val totalMs: Long = 0,
     val bySurface: List<SurfaceSummary> = emptyList(),
-    val topCreators: List<LabelCount> = emptyList(),
+    val topCreators: List<CreatorCount> = emptyList(),
     val topics: List<LabelCount> = emptyList(),
     val hashtags: List<Pair<String, Int>> = emptyList(),
     val adFormats: List<LabelCount> = emptyList(),
@@ -76,23 +84,39 @@ data class ReelsUiState(
 
 data class CaptureState(val enabled: Boolean = false, val screens: Int = 0)
 
+/**
+ * One mic/camera use. [kind] is what we can tell about it:
+ * "Microphone" (a real mic input), "Audio capture" (audio that isn't from a mic, e.g. capturing
+ * what's playing), "Muted app" (Android silenced the recording app), or "Camera".
+ */
 data class SensorRow(
     val sensor: String,
+    val kind: String,
     val appLabel: String?,
     val startedAt: Long,
     val durationMs: Long?,
     val screenOn: Boolean,
+    val hint: String?,
 )
 
-data class SensorAppRow(val appLabel: String, val sensor: String, val times: Int, val totalMs: Long)
+data class SensorAppRow(val appLabel: String, val kind: String, val times: Int, val totalMs: Long)
 
 data class PrivacyUiState(
     val events: List<SensorRow> = emptyList(),
     val byApp: List<SensorAppRow> = emptyList(),
 ) {
-    val micCount: Int get() = events.count { it.sensor == SensorEvent.MICROPHONE }
+    val micCount: Int get() = events.count { it.kind == KIND_MIC }
+    val captureCount: Int get() = events.count { it.sensor == SensorEvent.MICROPHONE && it.kind != KIND_MIC }
     val cameraCount: Int get() = events.count { it.sensor == SensorEvent.CAMERA }
     val screenOffCount: Int get() = events.count { !it.screenOn }
+
+    companion object {
+        const val KIND_MIC = "Microphone"
+        const val KIND_CAPTURE = "Audio capture"
+        const val KIND_MUTED = "Muted app"
+        const val KIND_CAMERA = "Camera"
+        const val IDLE = "Phone locked / idle"
+    }
 }
 
 data class DataUiState(
@@ -163,7 +187,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     topics = topics,
                     hashtags = hashtagStrings
                         .flatMap { it.split(' ') }
-                        .filter { it.length > 1 }
+                        .filter { it.length > 1 && it !in TopicClassifier.genericHashtags }
                         .groupingBy { it }
                         .eachCount()
                         .entries
@@ -176,7 +200,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                             title = r.caption?.lineSequence()?.firstOrNull()?.take(90)
                                 ?: r.audio ?: "(no caption)",
                             subtitle = listOfNotNull(
-                                r.creator?.let { "@$it" },
+                                r.creator?.let(::creatorLabel),
                                 r.surface,
                                 if (r.isAd) r.adFormat ?: "Ad" else r.topic,
                             ).joinToString(" · "),
@@ -210,19 +234,28 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val from = range.startMillis()
             combine(sensorDao.recent(from), sensorDao.byApp(from)) { events, byApp ->
                 PrivacyUiState(
-                    events = events.map {
+                    events = events.map { e ->
+                        val duration = e.endedAt?.minus(e.startedAt)
                         SensorRow(
-                            sensor = it.sensor,
-                            appLabel = it.foregroundPackage?.let(labels::label),
-                            startedAt = it.startedAt,
-                            durationMs = it.endedAt?.minus(it.startedAt),
-                            screenOn = it.screenOn,
+                            sensor = e.sensor,
+                            kind = kindOf(e),
+                            appLabel = e.foregroundPackage?.let(labels::label),
+                            startedAt = e.startedAt,
+                            durationMs = duration,
+                            screenOn = e.screenOn,
+                            hint = if (e.sensor == SensorEvent.CAMERA && e.foregroundPackage == labels.launcherPackage &&
+                                (duration ?: 0) < 5_000
+                            ) "probably Face Unlock" else null,
                         )
                     },
                     byApp = byApp.map {
                         SensorAppRow(
-                            appLabel = it.foregroundPackage?.let(labels::label) ?: "Unknown",
-                            sensor = it.sensor,
+                            appLabel = it.foregroundPackage?.let(labels::label) ?: PrivacyUiState.IDLE,
+                            kind = when {
+                                it.sensor == SensorEvent.CAMERA -> PrivacyUiState.KIND_CAMERA
+                                it.realMic -> PrivacyUiState.KIND_MIC
+                                else -> PrivacyUiState.KIND_CAPTURE
+                            },
                             times = it.times,
                             totalMs = it.totalMs,
                         )
@@ -233,6 +266,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivacyUiState())
 
+    private fun kindOf(e: SensorEvent): String = when {
+        e.sensor == SensorEvent.CAMERA -> PrivacyUiState.KIND_CAMERA
+        e.silenced -> PrivacyUiState.KIND_MUTED
+        e.deviceType in SensorMonitor.REAL_MIC_DEVICES -> PrivacyUiState.KIND_MIC
+        // Recorded before v0.5 (no device info): we can't tell, so don't claim it was the mic.
+        e.deviceType == null && e.audioSource == null -> PrivacyUiState.KIND_CAPTURE
+        else -> PrivacyUiState.KIND_CAPTURE
+    }
+
     private val _data = MutableStateFlow(DataUiState())
     val data: StateFlow<DataUiState> = _data.asStateFlow()
 
@@ -241,6 +283,39 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val apps = container.dataUsage.byApp(_range.value.startMillis())
                 .filter { it.packageName != getApplication<Application>().packageName }
             _data.value = DataUiState(loading = false, apps = apps)
+        }
+    }
+
+    val engagement: StateFlow<EngagementTotals?> = _range
+        .flatMapLatest { reelDao.engagement(it.startMillis()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val unsortedCreators: StateFlow<List<CreatorRef>> = _range
+        .flatMapLatest { reelDao.unsortedCreators(it.startMillis()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** "Teach it": this creator's reels are about [topic], now and in future; history is re-sorted. */
+    fun teach(packageName: String, creator: String, topic: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            reelDao.setCreatorTopic(CreatorTopic(packageName, creator, topic, System.currentTimeMillis()))
+            RetopicWorker.enqueue(getApplication())
+        }
+    }
+
+    val settings = container.settings
+
+    fun setLock(enabled: Boolean) = settings.setLockEnabled(enabled)
+    fun setRetention(days: Int) {
+        settings.setRetentionDays(days)
+        viewModelScope.launch { DataKeeper.applyRetention(getApplication()) }
+    }
+    fun setWallpaperColors(enabled: Boolean) = settings.setWallpaperColors(enabled)
+
+    fun deleteEverything() {
+        viewModelScope.launch {
+            DataKeeper.deleteEverything(getApplication())
+            refreshCapture()
+            refreshData()
         }
     }
 

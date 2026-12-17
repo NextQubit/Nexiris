@@ -3,6 +3,7 @@ package com.nextqubit.nexiris.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,14 +31,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.absoluteValue
 
-/** A rounded, tonal card holding one section: title, optional subtitle, then rows. */
+/** A rounded, tonal card holding one section, with a coloured accent next to its title. */
 @Composable
 fun SectionCard(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -46,14 +47,24 @@ fun SectionCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier
+                        .padding(top = 3.dp)
+                        .size(width = 6.dp, height = 20.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(accent),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (subtitle != null) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             content()
@@ -61,27 +72,27 @@ fun SectionCard(
     }
 }
 
-/** The big number at the top of a tab, on a soft gradient. */
+/** The big number at the top of a tab, on a vivid gradient. */
 @Composable
 fun HeroCard(
     label: String,
     value: String,
     caption: String?,
     pills: List<Pair<String, String>>,
+    gradient: List<Color> = Accents.overviewHero,
 ) {
-    val scheme = MaterialTheme.colorScheme
     Box(
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
+            .background(Brush.linearGradient(gradient))
             .padding(24.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
-            Text(value, style = MaterialTheme.typography.displayMedium, color = scheme.onPrimaryContainer)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.9f))
+            Text(value, style = MaterialTheme.typography.displayMedium, color = Color.White)
             if (caption != null) {
-                Text(caption, style = MaterialTheme.typography.bodyMedium, color = scheme.onPrimaryContainer)
+                Text(caption, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
             }
             if (pills.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -95,24 +106,37 @@ fun HeroCard(
 
 @Composable
 private fun StatPill(value: String, label: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-    ) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = Color.White.copy(alpha = 0.18f)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 /** Label, value, and an animated rounded bar underneath. */
 @Composable
-fun BarRow(label: String, trailing: String, fraction: Float, color: Color = MaterialTheme.colorScheme.primary) {
+fun BarRow(
+    label: String,
+    trailing: String,
+    fraction: Float,
+    color: Color = MaterialTheme.colorScheme.primary,
+    onClick: (() -> Unit)? = null,
+) {
     val animated by animateFloatAsState(fraction.coerceIn(0.03f, 1f), label = "bar")
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(8.dp))
             Text(
                 label,
                 modifier = Modifier.weight(1f),
@@ -128,7 +152,7 @@ fun BarRow(label: String, trailing: String, fraction: Float, color: Color = Mate
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(color.copy(alpha = 0.16f)),
         ) {
             Box(
                 Modifier
@@ -149,14 +173,20 @@ fun ItemRow(
     subtitle: String,
     trailing: String,
     badge: String? = null,
+    badgeColor: Color = Accents.ads,
+    avatarColor: Color? = null,
+    onClick: (() -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Avatar(avatarSeed)
+    Row(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(avatarSeed, avatarColor)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (badge != null) {
-                    Badge(badge)
+                    Badge(badge, badgeColor)
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -175,31 +205,25 @@ fun ItemRow(
 }
 
 @Composable
-fun Badge(text: String) {
-    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.tertiary) {
+fun Badge(text: String, color: Color = Accents.ads) {
+    Surface(shape = RoundedCornerShape(6.dp), color = color) {
         Text(
             text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onTertiary,
+            color = Color.White,
         )
     }
 }
 
 @Composable
-private fun Avatar(seed: String?) {
-    val scheme = MaterialTheme.colorScheme
-    val palette = listOf(
-        scheme.primaryContainer to scheme.onPrimaryContainer,
-        scheme.secondaryContainer to scheme.onSecondaryContainer,
-        scheme.tertiaryContainer to scheme.onTertiaryContainer,
-    )
-    val (bg, fg) = palette[(seed?.hashCode() ?: 0).absoluteValue % palette.size]
-    Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+private fun Avatar(seed: String?, color: Color?) {
+    val bg = color ?: TopicColors.forName(seed)
+    Box(Modifier.size(40.dp).clip(CircleShape).background(bg.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
         Text(
             seed?.trimStart('@', '_', '.')?.firstOrNull()?.uppercase() ?: "♪",
             style = MaterialTheme.typography.titleMedium,
-            color = fg,
+            color = bg,
         )
     }
 }
@@ -208,3 +232,8 @@ private fun Avatar(seed: String?) {
 fun EmptyHint(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+/** "@handle" for handles, plain text for display names with spaces (e.g. YouTube channel names). */
+fun creatorLabel(creator: String): String = if (' ' in creator) creator else "@$creator"
+
+fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"

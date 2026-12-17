@@ -8,10 +8,13 @@ import androidx.work.WorkManager
 import com.nextqubit.nexiris.data.NexirisDatabase
 import com.nextqubit.nexiris.privacy.DataUsage
 import com.nextqubit.nexiris.reels.CaptureStore
+import com.nextqubit.nexiris.reels.RetopicWorker
 import com.nextqubit.nexiris.reels.TrackedApps
 import com.nextqubit.nexiris.tracking.UsageSync
 import com.nextqubit.nexiris.tracking.UsageSyncWorker
 import com.nextqubit.nexiris.util.AppLabels
+import com.nextqubit.nexiris.util.AppSettings
+import com.nextqubit.nexiris.util.DataKeeper
 import java.util.concurrent.TimeUnit
 
 /** Hand-rolled dependency container; small enough that Hilt isn't worth it yet. */
@@ -22,6 +25,7 @@ class AppContainer(context: Context) {
     val captureStore = CaptureStore(context)
     val trackedApps = TrackedApps(context)
     val dataUsage = DataUsage(context, appLabels)
+    val settings = AppSettings(context)
 }
 
 class NexirisApp : Application() {
@@ -38,6 +42,9 @@ class NexirisApp : Application() {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<UsageSyncWorker>(1, TimeUnit.HOURS).build(),
         )
+        DataKeeper.schedule(this)
+        // Re-sort stored reels once whenever the topic/hashtag rules improve.
+        RetopicWorker.enqueueIfRulesChanged(this)
     }
 }
 

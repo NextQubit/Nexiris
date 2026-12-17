@@ -30,11 +30,12 @@ class ClassifiersTest {
     }
 
     @Test fun adFormatFromCta() {
-        assertEquals("App install", AdClassifier.formatFor("Install now"))
-        assertEquals("Shopping", AdClassifier.formatFor("Shop now"))
-        assertEquals("Lead / sign-up", AdClassifier.formatFor("Apply now"))
-        assertEquals("Awareness / traffic", AdClassifier.formatFor("Learn more"))
-        assertEquals("Unknown", AdClassifier.formatFor(null))
+        assertEquals("Install app", AdClassifier.formatFor("Install now"))
+        assertEquals("Buy / shop", AdClassifier.formatFor("Shop now"))
+        assertEquals("Sign up / lead", AdClassifier.formatFor("Apply now"))
+        assertEquals("Sign up / lead", AdClassifier.formatFor("I'm interested"))
+        assertEquals("Learn more", AdClassifier.formatFor("Learn more"))
+        assertEquals("Boosted post", AdClassifier.formatFor(null))
     }
 
     @Test fun adCategory() {
@@ -68,5 +69,14 @@ class ClassifiersTest {
         assertEquals("alice", Heuristics.cleanCreator("@alice"))
         assertEquals("bob", Heuristics.cleanCreator("bob's profile picture"))
         assertEquals(null, Heuristics.cleanCreator("Profile picture of "))
+    }
+
+    @Test fun devanagariHashtagsKeepTheirVowelSigns() {
+        assertEquals(listOf("#ऋषिकेश", "#पहाड़"), Heuristics.hashtags("सुबह की सैर #ऋषिकेश #पहाड़"))
+    }
+
+    @Test fun genericHashtagsDontDecideTopics() {
+        // "#love" is filler, not a relationships topic.
+        assertEquals(TopicClassifier.OTHER, TopicClassifier.classify("Sunset 🌅 #love #viral #reels"))
     }
 }

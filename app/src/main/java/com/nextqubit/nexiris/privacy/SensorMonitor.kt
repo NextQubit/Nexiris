@@ -4,6 +4,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.os.Handler
@@ -39,7 +40,39 @@ class SensorMonitor(
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
-            setMicActive(!configs.isNullOrEmpty())
+            onRecordings(configs.orEmpty())
+        }
+    }
+
+    /** What Android tells every app about a capture: its source, input device, and whether it was muted. */
+    private data class AudioDetail(val source: Int?, val device: Int?, val silenced: Boolean) {
+        val realMic: Boolean get() = !silenced && device in REAL_MIC_DEVICES
+    }
+
+    private fun detailOf(c: AudioRecordingConfiguration) = AudioDetail(
+        source = c.clientAudioSource,
+        device = c.audioDevice?.type,
+        silenced = c.isClientSilenced,
+    )
+
+    private fun onRecordings(configs: List<AudioRecordingConfiguration>) {
+        if (configs.isEmpty()) {
+            setMicActive(false)
+            return
+        }
+        // Prefer the capture that really uses a microphone, if several are active.
+        val best = configs.map(::detailOf).maxBy { if (it.realMic) 1 else 0 }
+        val open = micEvent
+        if (open == null) {
+            micEvent = transition(null, true, SensorEvent.MICROPHONE)?.copy(
+                audioSource = best.source,
+                deviceType = best.device,
+                silenced = best.silenced,
+            )?.also { e -> scope.launch { dao.upsert(e) } }
+        } else if (best.realMic && (open.silenced || open.deviceType !in REAL_MIC_DEVICES)) {
+            // An ongoing capture turned into real microphone use: upgrade the record.
+            micEvent = open.copy(audioSource = best.source, deviceType = best.device, silenced = false)
+                .also { e -> scope.launch { dao.upsert(e) } }
         }
     }
 
@@ -61,7 +94,7 @@ class SensorMonitor(
         scope.launch { dao.closeOpen(System.currentTimeMillis()) }
         audio.registerAudioRecordingCallback(recordingCallback, handler)
         cameras.registerAvailabilityCallback(cameraCallback, handler)
-        setMicActive(audio.activeRecordingConfigurations.isNotEmpty())
+        onRecordings(audio.activeRecordingConfigurations)
     }
 
     fun stop() {
@@ -93,7 +126,7 @@ class SensorMonitor(
                 endedAt = null,
                 foregroundPackage = foregroundPackage(now),
                 screenOn = power.isInteractive,
-            ).also { e -> scope.launch { dao.upsert(e) } }
+            ).also { e -> if (sensor == SensorEvent.CAMERA) scope.launch { dao.upsert(e) } }
 
             !active && open != null -> {
                 val closed = open.copy(endedAt = now)
@@ -103,6 +136,17 @@ class SensorMonitor(
 
             else -> open
         }
+    }
+
+    companion object {
+        /** Input devices that are an actual microphone (built-in, wired/USB/Bluetooth headsets). */
+        val REAL_MIC_DEVICES = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_MIC,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+        )
     }
 
     /** The app most recently brought to the foreground, from usage events of the last 10 minutes. */
