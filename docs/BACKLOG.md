@@ -20,9 +20,14 @@ Findings from the second device capture (v0.4.0, Instagram, ~20 reels).
 - [ ] Optional labels seen in the author block: "Translate with AI", product/glasses tags.
 
 ### Topics
-- [ ] Keyword topics still put ~2/3 of captions in "Other": Hindi (Devanagari) captions,
-      vehicle names (scooty, car models), one-off facts, song edits.
-      Decide: on-device AI vs cloud AI topic sorting (undecided).
+- [ ] Keyword topics still put ~2/3 of captions in "Other" (69% on device: 59 of 86 reels):
+      Hindi (Devanagari) captions, Hinglish, vehicle names, one-off facts, song edits.
+      Decided plan:
+  - [ ] **Creator memory**: a creator's known topic applies to all their reels.
+  - [ ] **Teach it**: tap a creator/reel in "Other" to set its topic; remembered per creator.
+  - [ ] **Optional cloud AI** (off by default, own API key): daily batch of captions + creator
+        names for whatever is still "Other".
+  - [ ] Re-sort existing history whenever topics improve (captions are already stored).
 
 ### Verify
 - [ ] YouTube Shorts parsing (v0.3 rules) has not been checked against a capture yet.
