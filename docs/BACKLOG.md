@@ -39,6 +39,19 @@ Findings from the second device capture (v0.4.0, Instagram, ~20 reels).
         names for whatever is still "Other".
   - [ ] Re-sort existing history whenever topics improve (captions are already stored).
 
+### Privacy tab accuracy
+- [ ] **Mic events are over-counted.** On device: ~259 "microphone" events while Instagram was on
+      screen, one per reel (10–22 s each, i.e. the reel's length). Likely playback capture
+      (e.g. Live Caption), not the real mic. Record per event, from AudioRecordingConfiguration:
+      audio source (`getClientAudioSource`), input device type (built-in mic vs other) and
+      `isClientSilenced`; show "real microphone" vs "playing-audio capture" and hide/separate
+      the latter.
+- [ ] **"Unknown" app** = no app opened in the 10 minutes before (phone locked/idle). Label it
+      "Phone locked / idle" and flag screen-off use clearly.
+- [ ] Investigate exact app attribution via a one-time ADB grant (app-ops access), as the
+      system Privacy dashboard does. Verify on Android 16 before committing to it.
+- [ ] Note in UI: "Pixel Launcher · camera" is usually Face Unlock.
+
 ### Security (app side)
 - [ ] **Release build** (not debuggable), signed with the same key: closes `adb run-as` access
       to the database over USB debugging.
