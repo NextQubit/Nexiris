@@ -7,7 +7,12 @@ import com.nextqubit.nexiris.container
 import com.nextqubit.nexiris.data.LabelCount
 import com.nextqubit.nexiris.data.PackageTotal
 import com.nextqubit.nexiris.data.PlaybackEntry
+import com.nextqubit.nexiris.data.SensorEvent
 import com.nextqubit.nexiris.data.SurfaceSummary
+import com.nextqubit.nexiris.privacy.AppData
+import com.nextqubit.nexiris.reels.FeedAnalyzer
+import com.nextqubit.nexiris.reels.FeedInsights
+import com.nextqubit.nexiris.reels.TrackedApps
 import com.nextqubit.nexiris.data.TitleTotal
 import com.nextqubit.nexiris.util.PermissionState
 import com.nextqubit.nexiris.util.Permissions
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -70,6 +76,33 @@ data class ReelsUiState(
 
 data class CaptureState(val enabled: Boolean = false, val screens: Int = 0)
 
+data class SensorRow(
+    val sensor: String,
+    val appLabel: String?,
+    val startedAt: Long,
+    val durationMs: Long?,
+    val screenOn: Boolean,
+)
+
+data class SensorAppRow(val appLabel: String, val sensor: String, val times: Int, val totalMs: Long)
+
+data class PrivacyUiState(
+    val events: List<SensorRow> = emptyList(),
+    val byApp: List<SensorAppRow> = emptyList(),
+) {
+    val micCount: Int get() = events.count { it.sensor == SensorEvent.MICROPHONE }
+    val cameraCount: Int get() = events.count { it.sensor == SensorEvent.CAMERA }
+    val screenOffCount: Int get() = events.count { !it.screenOn }
+}
+
+data class DataUiState(
+    val loading: Boolean = true,
+    val apps: List<AppData> = emptyList(),
+) {
+    val backgroundTotal: Long get() = apps.sumOf { it.backgroundBytes }
+    val total: Long get() = apps.sumOf { it.totalBytes }
+}
+
 data class StatsUiState(
     val mediaTotalMs: Long = 0,
     val mediaByApp: List<AppTime> = emptyList(),
@@ -86,6 +119,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val usageDao = container.database.appUsageDao()
     private val reelDao = container.database.reelDao()
     private val captureStore = container.captureStore
+    private val sensorDao = container.database.sensorDao()
+    private val trackedAppsStore = container.trackedApps
     private val labels = container.appLabels
 
     private val _range = MutableStateFlow(StatsRange.TODAY)
@@ -164,6 +199,59 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReelsUiState())
 
+    val insights: StateFlow<FeedInsights> = _range
+        .flatMapLatest { range -> reelDao.inRange(range.startMillis()) }
+        .map { FeedAnalyzer.analyze(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedInsights())
+
+    val privacy: StateFlow<PrivacyUiState> = _range
+        .flatMapLatest { range ->
+            val from = range.startMillis()
+            combine(sensorDao.recent(from), sensorDao.byApp(from)) { events, byApp ->
+                PrivacyUiState(
+                    events = events.map {
+                        SensorRow(
+                            sensor = it.sensor,
+                            appLabel = it.foregroundPackage?.let(labels::label),
+                            startedAt = it.startedAt,
+                            durationMs = it.endedAt?.minus(it.startedAt),
+                            screenOn = it.screenOn,
+                        )
+                    },
+                    byApp = byApp.map {
+                        SensorAppRow(
+                            appLabel = it.foregroundPackage?.let(labels::label) ?: "Unknown",
+                            sensor = it.sensor,
+                            times = it.times,
+                            totalMs = it.totalMs,
+                        )
+                    },
+                )
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivacyUiState())
+
+    private val _data = MutableStateFlow(DataUiState())
+    val data: StateFlow<DataUiState> = _data.asStateFlow()
+
+    private fun refreshData() {
+        viewModelScope.launch {
+            val apps = container.dataUsage.byApp(_range.value.startMillis())
+                .filter { it.packageName != getApplication<Application>().packageName }
+            _data.value = DataUiState(loading = false, apps = apps)
+        }
+    }
+
+    private val _trackedApps = MutableStateFlow(trackedAppsStore.entries())
+    val trackedApps: StateFlow<List<TrackedApps.Entry>> = _trackedApps.asStateFlow()
+
+    fun setTracked(packageName: String, enabled: Boolean) {
+        trackedAppsStore.setEnabled(packageName, enabled)
+        _trackedApps.value = trackedAppsStore.entries()
+    }
+
     private val _capture = MutableStateFlow(CaptureState())
     val capture: StateFlow<CaptureState> = _capture.asStateFlow()
 
@@ -189,12 +277,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRange(range: StatsRange) {
         _range.value = range
+        refreshData()
     }
 
     /** Called whenever the screen comes back into view (e.g. returning from Settings). */
     fun onResume() {
         _permissions.value = Permissions.state(getApplication())
         refreshCapture()
+        refreshData()
+        _trackedApps.value = trackedAppsStore.entries()
         viewModelScope.launch { container.usageSync.sync() }
     }
 

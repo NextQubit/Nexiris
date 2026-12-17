@@ -11,6 +11,7 @@ import android.os.Looper
 import android.service.notification.NotificationListenerService
 import com.nextqubit.nexiris.container
 import com.nextqubit.nexiris.data.PlaybackEntry
+import com.nextqubit.nexiris.privacy.SensorMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,11 @@ class MediaListenerService : NotificationListenerService() {
     private val tracked = HashMap<MediaSession.Token, TrackedSession>()
     private var sessionManager: MediaSessionManager? = null
 
+    // This listener is kept alive by Android, so it also hosts the mic/camera monitor.
+    private val sensorMonitor by lazy {
+        SensorMonitor(this, container.database.sensorDao(), scope, handler)
+    }
+
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
             onSessionsChanged(controllers.orEmpty())
@@ -57,6 +63,7 @@ class MediaListenerService : NotificationListenerService() {
         onSessionsChanged(manager.getActiveSessions(me))
         handler.removeCallbacks(flushTick)
         handler.postDelayed(flushTick, FLUSH_INTERVAL_MS)
+        sensorMonitor.start()
     }
 
     override fun onListenerDisconnected() {
@@ -73,6 +80,7 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     private fun stopTracking() {
+        sensorMonitor.stop()
         sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
         sessionManager = null
         handler.removeCallbacks(flushTick)

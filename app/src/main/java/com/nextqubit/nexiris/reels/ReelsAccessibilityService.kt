@@ -29,6 +29,7 @@ class ReelsAccessibilityService : AccessibilityService() {
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val dao by lazy { container.database.reelDao() }
     private val capture by lazy { container.captureStore }
+    private val trackedApps by lazy { container.trackedApps }
 
     private var current: ReelFrame? = null
     private var currentPackage: String? = null
@@ -66,7 +67,7 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
-        if (ReelParsers.forPackage(pkg) != null) {
+        if (ReelParsers.forPackage(pkg) != null && trackedApps.isEnabled(pkg)) {
             scheduleProcess()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isOverlay(pkg)) {
             // Switched to some other app: the reel on screen is over.
@@ -94,7 +95,8 @@ class ReelsAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
-        val parser = ReelParsers.forPackage(pkg)
+        // Only apps you switched on are read; any other app just ends the current reel.
+        val parser = ReelParsers.forPackage(pkg)?.takeIf { trackedApps.isEnabled(it.packageName) }
         if (parser == null || pkg == null) {
             if (pkg != null && !isOverlay(pkg)) closeCurrent(now)
             return
