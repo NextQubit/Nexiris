@@ -1,46 +1,81 @@
 package com.nextqubit.nexiris.util
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalTime
 
-/** App-wide settings, observable so the UI (and the lock) react immediately. */
+/** App-wide settings, observable so the UI, the lock and the limit engine react immediately. */
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    private val _lockEnabled = MutableStateFlow(prefs.getBoolean(KEY_LOCK, false))
-    val lockEnabled: StateFlow<Boolean> = _lockEnabled.asStateFlow()
-
-    /** 0 = keep forever. */
-    private val _retentionDays = MutableStateFlow(prefs.getInt(KEY_RETENTION, 0))
-    val retentionDays: StateFlow<Int> = _retentionDays.asStateFlow()
-
-    private val _wallpaperColors = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER, false))
-    val wallpaperColors: StateFlow<Boolean> = _wallpaperColors.asStateFlow()
-
-    fun setLockEnabled(value: Boolean) {
-        prefs.edit { putBoolean(KEY_LOCK, value) }
-        _lockEnabled.value = value
+    /** A setting backed by SharedPreferences and exposed as a StateFlow. */
+    inner class Setting<T>(
+        private val key: String,
+        default: T,
+        read: SharedPreferences.(String, T) -> T,
+        private val write: SharedPreferences.Editor.(String, T) -> Unit,
+    ) {
+        private val state = MutableStateFlow(prefs.read(key, default))
+        val flow: StateFlow<T> = state.asStateFlow()
+        val value: T get() = state.value
+        fun set(v: T) {
+            prefs.edit { write(key, v) }
+            state.value = v
+        }
     }
 
-    fun setRetentionDays(days: Int) {
-        prefs.edit { putInt(KEY_RETENTION, days) }
-        _retentionDays.value = days
-    }
+    private fun bool(key: String, default: Boolean) =
+        Setting(key, default, { k, d -> getBoolean(k, d) }, { k, v -> putBoolean(k, v) })
 
-    fun setWallpaperColors(value: Boolean) {
-        prefs.edit { putBoolean(KEY_WALLPAPER, value) }
-        _wallpaperColors.value = value
+    private fun int(key: String, default: Int) =
+        Setting(key, default, { k, d -> getInt(k, d) }, { k, v -> putInt(k, v) })
+
+    // Privacy & look
+    val lock = bool("lock_enabled", false)
+    val retentionDaysSetting = int("retention_days", 0) // 0 = forever
+    val wallpaper = bool("wallpaper_colors", false)
+
+    // Soft limits (minutes per day; 0 = no limit)
+    val reelsLimit = int("limit_reels_min", 0)
+    val shortsLimit = int("limit_shorts_min", 0)
+    val zombieNudge = bool("zombie_nudge", true)
+    val intentionPrompt = bool("intention_prompt", false)
+    val moodCheckIn = bool("mood_check_in", true)
+    val bedtime = bool("bedtime_enabled", false)
+    val bedtimeStartHour = int("bedtime_start_hour", 23)
+    val bedtimeEndHour = int("bedtime_end_hour", 6)
+    val bedtimeLimit = int("bedtime_limit_min", 10)
+
+    // Kept for existing callers.
+    val lockEnabled: StateFlow<Boolean> get() = lock.flow
+    val retentionDays: StateFlow<Int> get() = retentionDaysSetting.flow
+    val wallpaperColors: StateFlow<Boolean> get() = wallpaper.flow
+    fun setLockEnabled(value: Boolean) = lock.set(value)
+    fun setRetentionDays(days: Int) = retentionDaysSetting.set(days)
+    fun setWallpaperColors(value: Boolean) = wallpaper.set(value)
+
+    /** The daily limit for a surface ("Instagram Reels", "YouTube Shorts"/"YouTube Live"), 0 = none. */
+    fun limitFor(surface: String): Int =
+        if (surface.startsWith("Instagram")) reelsLimit.value else shortsLimit.value
+
+    fun isBedtime(now: LocalTime = LocalTime.now()): Boolean {
+        if (!bedtime.value) return false
+        val h = now.hour
+        val start = bedtimeStartHour.value
+        val end = bedtimeEndHour.value
+        return if (start <= end) h in start until end else h >= start || h < end
     }
 
     companion object {
-        private const val KEY_LOCK = "lock_enabled"
-        private const val KEY_RETENTION = "retention_days"
-        private const val KEY_WALLPAPER = "wallpaper_colors"
         val RETENTION_OPTIONS = listOf(30, 90, 180, 365, 0)
+        val LIMIT_OPTIONS = listOf(0, 15, 30, 45, 60, 90)
+        val BEDTIME_OPTIONS = listOf(21, 22, 23, 0)
 
         fun retentionLabel(days: Int) = if (days == 0) "Forever" else "$days days"
+        fun limitLabel(min: Int) = if (min == 0) "Off" else "${min}m"
     }
 }

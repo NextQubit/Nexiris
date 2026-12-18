@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,15 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
+    val reelsLimit by viewModel.settings.reelsLimit.flow.collectAsStateWithLifecycle()
+    val shortsLimit by viewModel.settings.shortsLimit.flow.collectAsStateWithLifecycle()
+    val zombie by viewModel.settings.zombieNudge.flow.collectAsStateWithLifecycle()
+    val intention by viewModel.settings.intentionPrompt.flow.collectAsStateWithLifecycle()
+    val mood by viewModel.settings.moodCheckIn.flow.collectAsStateWithLifecycle()
+    val bedtime by viewModel.settings.bedtime.flow.collectAsStateWithLifecycle()
+    val bedtimeStart by viewModel.settings.bedtimeStartHour.flow.collectAsStateWithLifecycle()
+    val bedtimeLimit by viewModel.settings.bedtimeLimit.flow.collectAsStateWithLifecycle()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -69,6 +79,48 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item {
+            SectionCard(
+                "Limits",
+                "Soft only: a pause screen appears, and Continue always works. Needs Reels tracking on.",
+                accent = Accents.ads,
+            ) {
+                ChipRow("Instagram Reels per day", AppSettings.LIMIT_OPTIONS, reelsLimit, { AppSettings.limitLabel(it) }) {
+                    viewModel.settings.reelsLimit.set(it)
+                }
+                ChipRow("YouTube Shorts per day", AppSettings.LIMIT_OPTIONS, shortsLimit, { AppSettings.limitLabel(it) }) {
+                    viewModel.settings.shortsLimit.set(it)
+                }
+                SwitchRow(
+                    "Zombie-scroll nudge",
+                    "Pause when you skip 8 reels in a row without watching.",
+                    zombie,
+                ) { viewModel.settings.zombieNudge.set(it) }
+                SwitchRow(
+                    "Ask why I'm here",
+                    "A one-tap question when a Reels session starts.",
+                    intention,
+                ) { viewModel.settings.intentionPrompt.set(it) }
+                SwitchRow(
+                    "How did that feel?",
+                    "A one-tap check-in after sessions of 3+ minutes.",
+                    mood,
+                ) { viewModel.settings.moodCheckIn.set(it) }
+                SwitchRow(
+                    "Bedtime",
+                    "From the time below until 6 am, pause after a shorter time per session.",
+                    bedtime,
+                ) { viewModel.settings.bedtime.set(it) }
+                if (bedtime) {
+                    ChipRow("Starts at", AppSettings.BEDTIME_OPTIONS, bedtimeStart, { h -> if (h == 0) "12 am" else "${h - 12} pm" }) {
+                        viewModel.settings.bedtimeStartHour.set(it)
+                    }
+                    ChipRow("Pause after", listOf(5, 10, 15, 20), bedtimeLimit, { "${it}m" }) {
+                        viewModel.settings.bedtimeLimit.set(it)
+                    }
+                }
+            }
+        }
         item {
             SectionCard("Privacy & security", accent = Accents.follow) {
                 SwitchRow(
@@ -140,6 +192,21 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun ChipRow(title: String, options: List<Int>, selected: Int, label: (Int) -> String, onPick: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { o ->
+                FilterChip(selected = selected == o, onClick = { onPick(o) }, label = { Text(label(o)) })
+            }
+        }
     }
 }
 

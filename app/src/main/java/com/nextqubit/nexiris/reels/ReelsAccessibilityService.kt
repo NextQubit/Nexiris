@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import com.nextqubit.nexiris.container
+import com.nextqubit.nexiris.control.SoftControl
 import com.nextqubit.nexiris.data.ReelView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,9 @@ class ReelsAccessibilityService : AccessibilityService() {
     private val trackedApps by lazy { container.trackedApps }
     private val tracker = ReelTracker()
     private var processScheduled = false
+    private val control by lazy {
+        SoftControl(this, container.settings, dao, container.database.wellbeingDao(), io)
+    }
 
     private val processRunnable = Runnable {
         processScheduled = false
@@ -47,7 +51,7 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            save(tracker.onLeave(System.currentTimeMillis()))
+            leave(System.currentTimeMillis(), screenOff = true)
         }
     }
 
@@ -67,14 +71,15 @@ class ReelsAccessibilityService : AccessibilityService() {
             scheduleProcess()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isOverlay(pkg)) {
             // Switched to some other app: the reel on screen is over (it can still resume).
-            save(tracker.onLeave(System.currentTimeMillis()))
+            leave(System.currentTimeMillis(), screenOff = false)
         }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        save(tracker.onLeave(System.currentTimeMillis()))
+        leave(System.currentTimeMillis(), screenOff = true)
+        control.release()
         runCatching { unregisterReceiver(screenOffReceiver) }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -94,7 +99,7 @@ class ReelsAccessibilityService : AccessibilityService() {
         // Only apps you switched on are read; any other app just ends the current reel.
         val parser = ReelParsers.forPackage(pkg)?.takeIf { trackedApps.isEnabled(it.packageName) }
         if (parser == null || pkg == null) {
-            if (pkg != null && !isOverlay(pkg)) save(tracker.onLeave(now))
+            if (pkg != null && !isOverlay(pkg)) leave(now, screenOff = false)
             return
         }
 
@@ -106,15 +111,25 @@ class ReelsAccessibilityService : AccessibilityService() {
             frame == null -> {
                 // A comments/share sheet over the reel keeps it open; anything else ends it.
                 val overlay = parser.overlay(nodes)
-                if (overlay != null) tracker.onOverlay(overlay) else save(tracker.onLeave(now))
+                if (overlay != null) tracker.onOverlay(overlay) else leave(now, screenOff = false)
             }
             frame.key == null -> Unit // on Reels, details not loaded yet
-            else -> save(tracker.onFrame(pkg, frame, now))
+            else -> {
+                save(tracker.onFrame(pkg, frame, now))
+                control.onReelFrame(pkg, frame.surface, now, tracker.unsavedMs(now))
+            }
         }
+    }
+
+    private fun leave(now: Long, screenOff: Boolean) {
+        val wasOnReel = tracker.hasOpenReel
+        save(tracker.onLeave(now))
+        if (wasOnReel) control.onLeave(now, screenOff)
     }
 
     private fun save(reels: List<TrackedReel>) {
         for (r in reels) io.launch { dao.upsert(toView(r)) }
+        control.onReelsSaved(reels)
     }
 
     /** Topic: your choice for this creator, else keywords, else the creator's usual topic. */

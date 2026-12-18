@@ -30,7 +30,6 @@ data class TeachTarget(val packageName: String, val creator: String)
 
 internal fun LazyListScope.reelsTab(
     reels: ReelsUiState,
-    insights: FeedInsights,
     engagement: EngagementTotals?,
     unsorted: List<CreatorRef>,
     trackedApps: List<TrackedApps.Entry>,
@@ -73,8 +72,6 @@ internal fun LazyListScope.reelsTab(
     if (engagement != null && (engagement.followKnown > 0 || engagement.anyEngagement)) {
         item { FeedSourceCard(engagement) }
     }
-
-    feedPatterns(insights)
 
     item {
         SectionCard("What you watch", "Topics from captions, hashtags and creators", accent = Accents.screen) {
@@ -232,12 +229,12 @@ private fun TrackedAppsCard(apps: List<TrackedApps.Entry>, onChange: (String, Bo
     }
 }
 
-private fun LazyListScope.feedPatterns(insights: FeedInsights) {
+internal fun LazyListScope.feedPatterns(insights: FeedInsights) {
     if (insights.sessions.isEmpty()) return
 
     item {
         SectionCard(
-            "How fast your feed learns",
+            "Topics it picked up on",
             "After you linger (2× your usual time) or engage (like, save, comments, share, swipe back), " +
                 "what share of the next ${FeedAnalyzer.WINDOW} reels were the same topic, vs normal",
             accent = Accents.engage,
@@ -314,7 +311,7 @@ private fun LazyListScope.feedPatterns(insights: FeedInsights) {
 }
 
 @Composable
-private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier, color: Color) {
+internal fun MiniStat(value: String, label: String, modifier: Modifier = Modifier, color: Color) {
     Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleLarge, color = color)
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -332,7 +329,7 @@ internal fun SubHeader(text: String) {
 }
 
 @Composable
-private fun countBars(
+internal fun countBars(
     rows: List<LabelCount>,
     empty: String,
     colorFor: (LabelCount) -> Color,

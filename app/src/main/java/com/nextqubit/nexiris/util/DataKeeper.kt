@@ -25,6 +25,8 @@ object DataKeeper {
         db.appUsageDao().deleteOlderThan(cutoff)
         db.reelDao().deleteOlderThan(cutoff)
         db.sensorDao().deleteOlderThan(cutoff)
+        db.wellbeingDao().deleteNotesOlderThan(cutoff)
+        db.wellbeingDao().deleteNudgesOlderThan(cutoff)
     }
 
     /** Wipes all recorded history and the capture file. Settings and app switches are kept. */
@@ -36,6 +38,8 @@ object DataKeeper {
         db.reelDao().deleteAll()
         db.reelDao().deleteCreatorTopics()
         db.sensorDao().deleteAll()
+        db.wellbeingDao().deleteAllNotes()
+        db.wellbeingDao().deleteAllNudges()
         c.captureStore.clear()
         c.usageSync.resetCursor()
     }

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0 — 17 Dec 2026
+
+### Control (soft limits)
+- **Daily limits** for Instagram Reels and YouTube Shorts (Settings → Limits). Over the limit, a
+  **pause screen** covers the reel and pauses its sound; **Continue 5 min** always works, **Close**
+  goes to the home screen.
+- **Zombie-scroll nudge:** the same pause after 8 quick skips in a row.
+- **Bedtime** (optional): from a chosen time until 6 am, pause after a shorter time per session.
+- **"Why are you here?"** (optional) when a Reels session starts, and **"How did that feel?"** after
+  sessions of 3+ minutes. One tap; ignore them and they disappear.
+- Overview shows **today's limits as rings**.
+
+### Insights tab (new) — how the algorithm treats you
+Per app, last 7 days:
+- **In short:** the strongest patterns in plain sentences.
+- **What it listens to:** how much liking, saving, opening comments, sharing, swiping back and
+  lingering each pull a topic into your next reels.
+- **How long it remembers** a signal: next 5 reels, 6–20, 21–50, next session, next day.
+- **When you're about to leave:** whether it serves a favourite right after a run of skips.
+- **Deeper into a session:** ads, new creators and favourite topics at reels 1–20, 21–50, 51+;
+  ad cadence and whether ads follow your interest.
+- **Its picture of you:** topics pushed more than you watch, and the reverse.
+- **Variety:** daily diversity, top-3 share, new creators.
+- **Creators it keeps pushing** that you always skip.
+- **You and your limits:** pauses shown and closed, moods (and moods by topic), intentions vs time spent.
+- Topics it picked up on, sessions and skips moved here from the Reels tab.
+
+### Other
+- Four tabs: Overview · Reels · Insights · Privacy.
+- Library updates (build actions, Room).
+
 ## 0.5.0 — 17 Dec 2026
 
 ### Fixed

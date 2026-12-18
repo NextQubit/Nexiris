@@ -55,6 +55,12 @@ class ReelTracker(private val newId: () -> String = { UUID.randomUUID().toString
 
     val hasOpenReel: Boolean get() = current != null
 
+    /** Surface of the reel on screen, if any. */
+    val openSurface: String? get() = current?.frame?.surface
+
+    /** Time on the current reel not yet saved (earlier segments of a resumed reel are already saved). */
+    fun unsavedMs(now: Long): Long = current?.let { now - it.segmentStart } ?: 0
+
     /** A reel is on screen. Returns views to save (the one that just closed, if any). */
     fun onFrame(packageName: String, frame: ReelFrame, now: Long): List<TrackedReel> {
         val open = current

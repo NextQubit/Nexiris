@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -71,7 +72,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val range by viewModel.range.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val reels by viewModel.reels.collectAsStateWithLifecycle()
-    val insights by viewModel.insights.collectAsStateWithLifecycle()
+    val algorithm by viewModel.algorithm.collectAsStateWithLifecycle()
+    val weekPatterns by viewModel.weekPatterns.collectAsStateWithLifecycle()
+    val wellbeing by viewModel.wellbeing.collectAsStateWithLifecycle()
+    val insightsApp by viewModel.insightsApp.collectAsStateWithLifecycle()
+    val limits by viewModel.limits.collectAsStateWithLifecycle()
     val engagement by viewModel.engagement.collectAsStateWithLifecycle()
     val unsorted by viewModel.unsortedCreators.collectAsStateWithLifecycle()
     val privacy by viewModel.privacy.collectAsStateWithLifecycle()
@@ -100,7 +105,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text(if (showSettings) "Settings" else listOf("Your day", "Reels & Shorts", "Privacy")[tab]) },
+                title = { Text(if (showSettings) "Settings" else listOf("Your day", "Reels & Shorts", "Insights", "Privacy")[tab]) },
                 navigationIcon = {
                     if (showSettings) {
                         IconButton(onClick = { showSettings = false }) {
@@ -137,6 +142,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
+                    colors = navColors(Accents.engage),
+                    icon = { Icon(Icons.Filled.Star, contentDescription = null) },
+                    label = { Text("Insights") },
+                )
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
                     colors = navColors(Accents.mic),
                     icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                     label = { Text("Privacy") },
@@ -162,13 +174,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (!permissions.allDone) item { SetupCard(permissions) }
-                item { RangeSelector(range, viewModel::setRange) }
+                if (current != 2) item { RangeSelector(range, viewModel::setRange) }
                 when (current) {
-                    0 -> overviewTab(stats, range)
-                    2 -> privacyTab(privacy, data, range, permissions.mediaAccess, permissions.usageAccess)
+                    0 -> overviewTab(stats, range, limits) { showSettings = true }
+                    2 -> insightsTab(insightsApp, viewModel::setInsightsApp, algorithm, weekPatterns, wellbeing)
+                    3 -> privacyTab(privacy, data, range, permissions.mediaAccess, permissions.usageAccess)
                     else -> reelsTab(
                         reels = reels,
-                        insights = insights,
                         engagement = engagement,
                         unsorted = unsorted,
                         trackedApps = trackedApps,
@@ -205,7 +217,12 @@ private fun RangeSelector(range: StatsRange, onChange: (StatsRange) -> Unit) {
     }
 }
 
-private fun LazyListScope.overviewTab(stats: StatsUiState, range: StatsRange) {
+private fun LazyListScope.overviewTab(
+    stats: StatsUiState,
+    range: StatsRange,
+    limits: List<LimitRing>,
+    onSetLimits: () -> Unit,
+) {
     item {
         HeroCard(
             label = if (range == StatsRange.TODAY) "Screen time today" else "Screen time, last 7 days",
@@ -217,6 +234,18 @@ private fun LazyListScope.overviewTab(stats: StatsUiState, range: StatsRange) {
             ),
             gradient = Accents.overviewHero,
         )
+    }
+    if (limits.isNotEmpty()) {
+        item {
+            SectionCard("Limits today", accent = Accents.ads) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    limits.forEach { LimitRingView(it) }
+                }
+                if (limits.all { it.limitMs == 0L }) {
+                    TextButton(onClick = onSetLimits) { Text("Set daily limits") }
+                }
+            }
+        }
     }
     item {
         SectionCard("Media by app", "Time something was actually playing", accent = Accents.media) {
