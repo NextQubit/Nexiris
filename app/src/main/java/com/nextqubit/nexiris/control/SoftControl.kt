@@ -1,10 +1,14 @@
 package com.nextqubit.nexiris.control
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import com.nextqubit.nexiris.data.NudgeEvent
 import com.nextqubit.nexiris.data.ReelDao
 import com.nextqubit.nexiris.data.SessionNote
 import com.nextqubit.nexiris.data.WellbeingDao
+import com.nextqubit.nexiris.reels.ReelFrame
+import com.nextqubit.nexiris.reels.TopicClassifier
 import com.nextqubit.nexiris.reels.TrackedReel
 import com.nextqubit.nexiris.util.AppSettings
 import com.nextqubit.nexiris.util.formatDuration
@@ -38,8 +42,10 @@ class SoftControl(
     private var askedMood = false
 
     /** A reel is on screen. [unsavedMs] is the part of the current reel not saved yet. */
-    fun onReelFrame(packageName: String, surface: String, now: Long, unsavedMs: Long) {
+    fun onReelFrame(packageName: String, frame: ReelFrame, now: Long, unsavedMs: Long) {
+        val surface = frame.surface
         startOrContinueSession(packageName, surface, now)
+        updateCounter(packageName, frame, now)
         if (overlays.isPauseShowing) return
         refreshTodayIfStale(now)
 
@@ -65,6 +71,7 @@ class SoftControl(
 
     /** Left the Reels/Shorts feed. Asks how it felt if the session was long enough. */
     fun onLeave(now: Long, screenOff: Boolean) {
+        stopCounter()
         val n = note ?: return
         val updated = n.copy(endedAt = now)
         note = updated
@@ -79,7 +86,67 @@ class SoftControl(
         }
     }
 
-    fun release() = overlays.dismissAll()
+    fun release() {
+        stopCounter()
+        overlays.dismissAll()
+    }
+
+    // ---- Floating counter: session time, reels, and what this reel is ----
+
+    private val counter = FloatingCounter(SESSION_GAP_MS)
+    private val handler = Handler(Looper.getMainLooper())
+    private var counterOn = false
+    /** Topics you or the AI gave creators, so a vague caption still gets a type. */
+    private val knownTopics = HashMap<String, String?>()
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!counterOn) return
+            if (overlays.isPauseShowing) overlays.hideCounter()
+            else overlays.showCounter(counter.display(System.currentTimeMillis()).text())
+            handler.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun updateCounter(packageName: String, frame: ReelFrame, now: Long) {
+        val key = frame.key
+        if (!settings.floatingCounter.value || key == null) {
+            if (!settings.floatingCounter.value) stopCounter()
+            return
+        }
+        counter.onFrame(packageName, key, labelFor(packageName, frame), now)
+        if (!counterOn) {
+            counterOn = true
+            handler.post(tick)
+        }
+    }
+
+    private fun labelFor(packageName: String, f: ReelFrame): String? {
+        if (f.isAd) return "Ad"
+        if (f.adLabel != null) return "Promo"
+        val text = listOfNotNull(f.caption, f.creator, f.hashtags.joinToString(" ")).joinToString(" ")
+        val keyword = TopicClassifier.classify(text, f.creator, f.audio)
+        if (keyword != TopicClassifier.OTHER) return keyword
+        val creator = f.creator ?: return null
+        val k = "$packageName|$creator"
+        if (k !in knownTopics) {
+            knownTopics[k] = null
+            io.launch {
+                val t = reelDao.creatorTopic(packageName, creator) ?: reelDao.dominantTopic(packageName, creator)
+                withContext(Dispatchers.Main) { knownTopics[k] = t }
+            }
+        }
+        return knownTopics[k]
+    }
+
+    /** Off the Reels/Shorts feed (another screen, another app, incognito): the counter goes away. */
+    fun onLeftFeed() = stopCounter()
+
+    private fun stopCounter() {
+        counterOn = false
+        handler.removeCallbacks(tick)
+        overlays.hideCounter()
+    }
 
     private fun startOrContinueSession(packageName: String, surface: String, now: Long) {
         val n = note

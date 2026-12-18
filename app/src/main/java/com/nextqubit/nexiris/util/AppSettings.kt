@@ -47,6 +47,8 @@ class AppSettings(context: Context) {
     val reelsLimit = int("limit_reels_min", 0)
     val shortsLimit = int("limit_shorts_min", 0)
     val zombieNudge = bool("zombie_nudge", true)
+    /** A see-through pill over Reels/Shorts: session time, reel count, what this reel is. */
+    val floatingCounter = bool("floating_counter", true)
     val intentionPrompt = bool("intention_prompt", false)
     val moodCheckIn = bool("mood_check_in", true)
     val bedtime = bool("bedtime_enabled", false)

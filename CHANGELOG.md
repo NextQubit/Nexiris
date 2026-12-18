@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4 — 18 Dec 2026
+
+- **Floating counter** over Reels and Shorts (on by default; Settings → Limits): a small see-through pill
+  at the top with this session's time, how many reels, and what the one on screen is (Ad, Promo or
+  its topic). Taps go straight through it. It hides under the pause screen and when you leave the feed.
+
 ## 0.6.3 — 18 Dec 2026
 
 - **Smarter topics (on-device AI), off by default.** Settings → Smarter topics. Gemini Nano, the model

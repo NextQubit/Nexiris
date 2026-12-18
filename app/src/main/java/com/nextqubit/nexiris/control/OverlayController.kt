@@ -31,6 +31,7 @@ class OverlayController(private val service: AccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private var pause: View? = null
     private var prompt: View? = null
+    private var counter: TextView? = null
     private var focus: AudioFocusRequest? = null
 
     val isPauseShowing: Boolean get() = pause != null
@@ -81,9 +82,42 @@ class OverlayController(private val service: AccessibilityService) {
         }
     }
 
+    /** A small see-through pill at the top. Taps go straight through to the app underneath. */
+    fun showCounter(s: String) {
+        counter?.let {
+            it.text = s
+            return
+        }
+        val pill = text(s, 13f, Color.WHITE, bold = true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0x99000000.toInt())
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(44)
+        }
+        runCatching { wm.addView(pill, params) }.onSuccess { counter = pill }
+    }
+
+    fun hideCounter() {
+        counter?.let { runCatching { wm.removeView(it) } }
+        counter = null
+    }
+
     fun dismissAll() {
         dismissPause()
         dismissPrompt()
+        hideCounter()
     }
 
     private fun dismissPause() {

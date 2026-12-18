@@ -66,6 +66,7 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
     val reelsLimit by viewModel.settings.reelsLimit.flow.collectAsStateWithLifecycle()
     val shortsLimit by viewModel.settings.shortsLimit.flow.collectAsStateWithLifecycle()
     val zombie by viewModel.settings.zombieNudge.flow.collectAsStateWithLifecycle()
+    val floatingCounter by viewModel.settings.floatingCounter.flow.collectAsStateWithLifecycle()
     val intention by viewModel.settings.intentionPrompt.flow.collectAsStateWithLifecycle()
     val mood by viewModel.settings.moodCheckIn.flow.collectAsStateWithLifecycle()
     val bedtime by viewModel.settings.bedtime.flow.collectAsStateWithLifecycle()
@@ -94,6 +95,11 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
                 ChipRow("YouTube Shorts per day", AppSettings.LIMIT_OPTIONS, shortsLimit, { AppSettings.limitLabel(it) }) {
                     viewModel.settings.shortsLimit.set(it)
                 }
+                SwitchRow(
+                    "Floating counter",
+                    "While you scroll: time, number of reels, and whether this one is an ad or which topic.",
+                    floatingCounter,
+                ) { viewModel.settings.floatingCounter.set(it) }
                 SwitchRow(
                     "Zombie-scroll nudge",
                     "Pause when you skip 8 reels in a row without watching.",

@@ -123,7 +123,7 @@ class ReelsAccessibilityService : AccessibilityService() {
             frame.key == null -> Unit // on Reels, details not loaded yet
             else -> {
                 save(tracker.onFrame(pkg, frame, now))
-                control.onReelFrame(pkg, frame.surface, now, tracker.unsavedMs(now))
+                control.onReelFrame(pkg, frame, now, tracker.unsavedMs(now))
             }
         }
     }
@@ -131,6 +131,7 @@ class ReelsAccessibilityService : AccessibilityService() {
     private fun leave(now: Long, screenOff: Boolean) {
         val wasOnReel = tracker.hasOpenReel
         save(tracker.onLeave(now))
+        control.onLeftFeed()
         if (wasOnReel) control.onLeave(now, screenOff)
     }
 
