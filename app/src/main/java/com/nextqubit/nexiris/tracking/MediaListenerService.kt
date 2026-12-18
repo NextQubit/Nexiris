@@ -149,6 +149,11 @@ class MediaListenerService : NotificationListenerService() {
 
     private fun persist(entry: PlaybackEntry) {
         if (entry.playedMs <= 0) return
+        // Watched in YouTube incognito: not saved. Anything saved for this item earlier is removed.
+        if (Incognito.isActive(entry.packageName)) {
+            scope.launch { dao.deleteById(entry.id) }
+            return
+        }
         scope.launch { dao.upsert(entry) }
     }
 

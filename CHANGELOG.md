@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.2 — 18 Dec 2026
+
+- **Welcome screens on first start:** what the app does, that nothing leaves the phone, and each
+  access it asks for (usage, notifications, accessibility, battery), why, and what it keeps.
+- **YouTube incognito is never recorded.** When YouTube shows it's in incognito, nothing is saved:
+  not in Recently/Most played, not as Shorts, not in captures. It ends when you turn incognito off,
+  or 90 minutes after YouTube was last on screen (as YouTube does). Needs YouTube switched on for
+  Reels tracking, since that's how the app sees the screen.
+- **Far fewer reels in "Other":** many more keywords (Hindi too), a new **Life & family** topic,
+  creator handles count ("…astrology", "…rider"), and a reel that's just a named song counts as music.
+  On the last capture, Other dropped from 25 of 33 creators to 7. Past reels are re-sorted once.
+- **"Help sort Other" is now "Sort these yourself"**, and says nothing is sent anywhere.
+
 ## 0.6.1 — 17 Dec 2026
 
 The Insights tab now has a switch at the top: **Algorithm · Habits · Notifications**.

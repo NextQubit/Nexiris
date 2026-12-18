@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nextqubit.nexiris.ui.HomeScreen
 import com.nextqubit.nexiris.ui.LockScreen
 import com.nextqubit.nexiris.ui.NexirisTheme
+import com.nextqubit.nexiris.ui.OnboardingScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -30,8 +31,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val wallpaper by settings.wallpaperColors.collectAsStateWithLifecycle()
             val lockEnabled by settings.lockEnabled.collectAsStateWithLifecycle()
+            val onboarded by settings.onboarded.flow.collectAsStateWithLifecycle()
             NexirisTheme(useWallpaperColors = wallpaper) {
-                if (lockEnabled && !unlocked) LockScreen(onUnlock = ::authenticate) else HomeScreen()
+                when {
+                    !onboarded -> OnboardingScreen(onDone = { settings.onboarded.set(true) })
+                    lockEnabled && !unlocked -> LockScreen(onUnlock = ::authenticate)
+                    else -> HomeScreen()
+                }
             }
         }
     }

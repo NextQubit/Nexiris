@@ -38,6 +38,8 @@ class AppSettings(context: Context) {
     val lock = bool("lock_enabled", false)
     val retentionDaysSetting = int("retention_days", 0) // 0 = forever
     val wallpaper = bool("wallpaper_colors", false)
+    /** The first-start explainer was read and accepted. */
+    val onboarded = bool("onboarded", false)
 
     // Soft limits (minutes per day; 0 = no limit)
     val reelsLimit = int("limit_reels_min", 0)
