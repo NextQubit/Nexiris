@@ -112,4 +112,9 @@ class ClassifiersTest {
             TopicClassifier.classify("this is a long caption about nothing in particular", "someone", "Some Artist · Some Track"),
         )
     }
+
+    @Test fun keywordsInsideHashtags() {
+        assertEquals("News & politics", TopicClassifier.classify("map talk #geopolitics"))
+        assertEquals("Travel & nature", TopicClassifier.classify("sunday #pahadonmein"))
+    }
 }

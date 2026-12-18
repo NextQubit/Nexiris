@@ -7,6 +7,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.nextqubit.nexiris.data.NexirisDatabase
 import com.nextqubit.nexiris.privacy.DataUsage
+import com.nextqubit.nexiris.reels.AiTopics
 import com.nextqubit.nexiris.reels.CaptureStore
 import com.nextqubit.nexiris.reels.RetopicWorker
 import com.nextqubit.nexiris.reels.TrackedApps
@@ -26,6 +27,7 @@ class AppContainer(context: Context) {
     val trackedApps = TrackedApps(context)
     val dataUsage = DataUsage(context, appLabels)
     val settings = AppSettings(context)
+    val aiTopics = AiTopics(database.reelDao())
 }
 
 class NexirisApp : Application() {

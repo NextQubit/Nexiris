@@ -89,7 +89,7 @@ data class ReelsUiState(
     val adSharePercent: Int get() = if (totalReels == 0) 0 else totalAds * 100 / totalReels
 }
 
-data class CaptureState(val enabled: Boolean = false, val screens: Int = 0)
+data class CaptureState(val enabled: Boolean = false, val screens: Int = 0, val limit: Int = 400, val bytes: Long = 0)
 
 /** Today's progress towards a soft limit. [limitMs] 0 = no limit set. */
 data class LimitRing(val label: String, val usedMs: Long, val limitMs: Long) {
@@ -489,6 +489,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         refreshCapture()
     }
 
+    fun setCaptureLimit(limit: Int) {
+        captureStore.limit = limit
+        refreshCapture()
+    }
+
+    val aiTopicsOn: StateFlow<Boolean> get() = settings.aiTopics.flow
+    val aiTopicsState get() = container.aiTopics.state
+    fun setAiTopics(on: Boolean) = settings.aiTopics.set(on)
+
     fun clearCapture() {
         viewModelScope.launch(Dispatchers.IO) {
             captureStore.clear()
@@ -500,7 +509,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshCapture() {
         viewModelScope.launch(Dispatchers.IO) {
-            _capture.value = CaptureState(captureStore.enabled, captureStore.count())
+            _capture.value = CaptureState(captureStore.enabled, captureStore.count(), captureStore.limit, captureStore.sizeBytes)
         }
     }
 

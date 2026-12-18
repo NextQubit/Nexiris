@@ -24,6 +24,15 @@ class CaptureStore(context: Context) {
 
     val captureFile: File get() = file
 
+    /** Screens to record before stopping; 0 = until you switch capture off. */
+    var limit: Int
+        get() = prefs.getInt(KEY_LIMIT, DEFAULT_LIMIT)
+        set(value) = prefs.edit { putInt(KEY_LIMIT, value) }
+
+    val sizeBytes: Long get() = if (file.exists()) file.length() else 0L
+
+    private fun full(): Boolean = limit in 1..count()
+
     @Synchronized
     fun count(): Int {
         if (recorded < 0) recorded = if (file.exists()) file.useLines { it.count() } else 0
@@ -46,7 +55,7 @@ class CaptureStore(context: Context) {
     fun record(packageName: String, rawNodes: List<ScreenNode>, frame: ReelFrame?) {
         val nodes = if (frame != null) rawNodes else rawNodes.map { it.copy(text = null, desc = null) }
         val signature = nodes.hashCode()
-        if (signature == lastSignature || count() >= MAX_SCREENS) return
+        if (signature == lastSignature || full()) return
         lastSignature = signature
 
         val json = JSONObject()
@@ -81,6 +90,8 @@ class CaptureStore(context: Context) {
 
     companion object {
         private const val KEY_ENABLED = "capture_enabled"
-        const val MAX_SCREENS = 400
+        private const val KEY_LIMIT = "capture_limit"
+        const val DEFAULT_LIMIT = 400
+        val LIMIT_OPTIONS = listOf(400, 1000, 2000, 0)
     }
 }

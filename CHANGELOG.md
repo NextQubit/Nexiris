@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.3 — 18 Dec 2026
+
+- **Smarter topics (on-device AI), off by default.** Settings → Smarter topics. Gemini Nano, the model
+  built into the phone, sorts reels that keywords left in "Other", using the caption, hashtags,
+  creator and song. One answer per creator, so their other reels follow. Your own picks still win.
+  Android only allows this while the app is open, so it sorts in batches while Nexiris is on screen.
+  Nothing is sent anywhere; the app still has no internet access.
+- Keywords now also match inside hashtags (#geopolitics, #mypahadlife).
+- **Capture limit is a choice:** stop after 400, 1,000 or 2,000 screens, or run until you switch it off.
+  Settings shows the file size.
+- Database v8 (adds the AI topic per reel).
+
 ## 0.6.2 — 18 Dec 2026
 
 - **Welcome screens on first start:** what the app does, that nothing leaves the phone, and each

@@ -40,6 +40,8 @@ class AppSettings(context: Context) {
     val wallpaper = bool("wallpaper_colors", false)
     /** The first-start explainer was read and accepted. */
     val onboarded = bool("onboarded", false)
+    /** Sort reels keywords miss with Gemini Nano on the phone. Off until you switch it on. */
+    val aiTopics = bool("ai_topics", false)
 
     // Soft limits (minutes per day; 0 = no limit)
     val reelsLimit = int("limit_reels_min", 0)

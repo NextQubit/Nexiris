@@ -53,7 +53,7 @@ object TopicClassifier {
             "programming", "developer", "unboxing", "samsung", "pixel", "chatgpt",
         ),
         "Money & business" to listOf(
-            "ledger", "accounting", "tax", "gst", "salary", "income", "wealth", "economy", "₹", "$",
+            "economics", "ledger", "accounting", "tax", "gst", "salary", "income", "wealth", "economy", "₹", "$",
             "stock", "stocks", "trading", "invest", "investing", "sharemarket", "nifty", "sensex",
             "crypto", "bitcoin", "money", "finance", "business", "startup", "entrepreneur",
             "mutualfund", "sip", "passiveincome",
@@ -71,7 +71,7 @@ object TopicClassifier {
         ),
         "News & politics" to listOf(
             "समाचार", "खबर",
-            "news", "breaking", "politics", "election", "government", "modi", "parliament",
+            "news", "breaking", "politics", "election", "government", "modi", "parliament", "geopolitics", "war",
             "congress", "bjp", "debate",
         ),
         "Gaming" to listOf(
@@ -79,7 +79,7 @@ object TopicClassifier {
             "esports", "gameplay", "ps5",
         ),
         "Travel & nature" to listOf(
-            "pahadi", "kumaoni", "garhwali", "uttarakhand", "himachal", "kashmir", "vlog", "vlogs", "amarnath", "yatra", "🏔", "⛰", "पहाड़",
+            "pahad", "pahadi", "kumaoni", "garhwali", "uttarakhand", "himachal", "kashmir", "vlog", "vlogs", "amarnath", "yatra", "🏔", "⛰", "पहाड़",
             "travel", "trip", "mountains", "himalaya", "beach", "nature", "trek", "trekking",
             "wanderlust", "ladakh", "goa", "manali", "kedarnath", "rishikesh", "roadtrip", "backpacking",
         ),
@@ -150,6 +150,7 @@ object TopicClassifier {
         val haystack = text.lowercase().split(Regex("\\s+")).filterNot { it in genericHashtags }.joinToString(" ")
         val tokens = haystack.split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
         val handle = creator?.lowercase()?.filter { it.isLetter() }.orEmpty()
+        val hashtags = haystack.split(' ').filter { it.startsWith("#") }.map { tag -> tag.filter { it.isLetter() } }
 
         fun matches(kw: String): Boolean = when {
             kw.any { !it.isLetterOrDigit() && Character.getType(it) != Character.NON_SPACING_MARK.toInt() &&
@@ -158,11 +159,14 @@ object TopicClassifier {
             else -> tokens.any { it.startsWith(kw) }
         }
         fun inHandle(kw: String): Boolean = kw.length >= 5 && kw.all { it.isLetter() } && handle.contains(kw)
+        // Inside a hashtag, past its start: "#guarddogs" has no prefix match for "guard", but "#mypahadlife" has "pahad".
+        fun midHashtag(kw: String): Boolean =
+            kw.length >= 5 && kw.all { it.isLetter() } && hashtags.any { it.contains(kw) && !it.startsWith(kw) }
 
         var best = OTHER
         var bestScore = 0
         for ((topic, keywords) in topics) {
-            val score = keywords.sumOf { kw -> (if (matches(kw)) 1 else 0) + (if (inHandle(kw)) 3 else 0) }
+            val score = keywords.sumOf { kw -> (if (matches(kw) || midHashtag(kw)) 1 else 0) + (if (inHandle(kw)) 3 else 0) }
             if (score > bestScore) {
                 bestScore = score
                 best = topic
