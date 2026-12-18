@@ -79,4 +79,37 @@ class ClassifiersTest {
         // "#love" is filler, not a relationships topic.
         assertEquals(TopicClassifier.OTHER, TopicClassifier.classify("Sunset 🌅 #love #viral #reels"))
     }
+
+    @Test fun creatorHandleCountsForLongKeywords() {
+        // A handle is one run of letters, so only a 5+ letter keyword inside it counts.
+        assertEquals("Spiritual & astrology", TopicClassifier.classify("Planets that shape your career", "StarAstrology"))
+        assertEquals("Cars & bikes", TopicClassifier.classify("Sunday mood", "hill_rider09"))
+        assertEquals(TopicClassifier.OTHER, TopicClassifier.classify("Sunday mood", "abcai"))
+    }
+
+    @Test fun hindiKeywordsKeepTheirVowelSigns() {
+        assertEquals("Learning & facts", TopicClassifier.classify("इंटरव्यू की तैयारी कैसे करें"))
+        assertEquals("Spiritual & astrology", TopicClassifier.classify("जय महादेव 🙏"))
+    }
+
+    @Test fun newKeywordsAndTopics() {
+        assertEquals("Life & family", TopicClassifier.classify("Middle class maa story"))
+        assertEquals("Fashion & beauty", TopicClassifier.classify("Slim fit pants for every day"))
+        assertEquals("Pets & animals", TopicClassifier.classify("He stopped to help 🐾"))
+        assertEquals("Tech & gadgets", TopicClassifier.classify("Your chatbot costs"))
+    }
+
+    @Test fun songDecidesWhenNothingElseDoes() {
+        // A named song alone, with almost no caption, is a music reel.
+        assertEquals("Music & dance", TopicClassifier.classify("so true", "someone", "Some Artist · Some Track"))
+        // "Original audio" names no song.
+        assertEquals(TopicClassifier.OTHER, TopicClassifier.classify("so true", "someone", "someone · Original audio"))
+        // A real caption wins over the song.
+        assertEquals("Food", TopicClassifier.classify("Best street food in town", "someone", "Some Artist · Some Track"))
+        // A long caption about nothing known stays Other rather than becoming music.
+        assertEquals(
+            TopicClassifier.OTHER,
+            TopicClassifier.classify("this is a long caption about nothing in particular", "someone", "Some Artist · Some Track"),
+        )
+    }
 }

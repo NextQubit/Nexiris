@@ -84,8 +84,9 @@ internal fun LazyListScope.reelsTab(
     if (unsorted.isNotEmpty()) {
         item {
             SectionCard(
-                "Help sort \"Other\"",
-                "Tap a creator to pick their topic. All their reels, past and future, follow.",
+                "Sort these yourself",
+                "Tap a creator to pick their topic. All their reels, past and future, follow. " +
+                    "This only changes the app on your phone. Nothing is sent anywhere.",
                 accent = TopicColors.of("Other"),
             ) {
                 unsorted.forEach { c ->

@@ -16,7 +16,7 @@ data class TopicUpdate(val id: String, val topic: String, val hashtags: String)
 /**
  * Decides every reel's topic, in this order:
  * 1. the topic you chose for its creator ("teach it"),
- * 2. keywords in its caption, creator name and hashtags,
+ * 2. keywords in its caption, creator name and hashtags (then its song, if it names one),
  * 3. its creator's usual topic ("creator memory": most common keyword topic of their other reels).
  * Pure function of the data, so the whole history can be re-sorted whenever the rules improve.
  */
@@ -28,7 +28,7 @@ object TopicResolver {
         val prepared = rows.map { r ->
             val tags = if (r.caption != null) Heuristics.hashtags(r.caption).joinToString(" ") else r.hashtags
             val text = listOfNotNull(r.caption, r.creator, tags).joinToString(" ")
-            Triple(r, tags, TopicClassifier.classify(text))
+            Triple(r, tags, TopicClassifier.classify(text, r.creator, r.audio))
         }
 
         val memory: Map<Pair<String, String>, String> = prepared
@@ -58,7 +58,7 @@ class RetopicWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         /** Bump when topic or hashtag rules change, so existing history is re-sorted once. */
-        private const val RULES_VERSION = 1
+        private const val RULES_VERSION = 2
 
         fun enqueue(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork(

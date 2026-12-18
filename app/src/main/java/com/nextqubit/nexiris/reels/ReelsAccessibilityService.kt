@@ -137,7 +137,7 @@ class ReelsAccessibilityService : AccessibilityService() {
         val f = r.frame
         val text = listOfNotNull(f.caption, f.creator, f.hashtags.joinToString(" ")).joinToString(" ")
         val topic = f.creator?.let { dao.creatorTopic(r.packageName, it) }
-            ?: TopicClassifier.classify(text).takeIf { it != TopicClassifier.OTHER }
+            ?: TopicClassifier.classify(text, f.creator, f.audio).takeIf { it != TopicClassifier.OTHER }
             ?: f.creator?.let { dao.dominantTopic(r.packageName, it) }
             ?: TopicClassifier.OTHER
         return ReelView(

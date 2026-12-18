@@ -85,6 +85,7 @@ data class ReelTopicRow(
     val isAd: Boolean,
     val topic: String,
     val hashtags: String,
+    val audio: String? = null,
 )
 
 data class SurfaceSummary(
@@ -196,7 +197,7 @@ interface ReelDao {
     )
     suspend fun dominantTopic(pkg: String, creator: String): String?
 
-    @Query("SELECT id, packageName, creator, caption, isAd, topic, hashtags FROM reel_views")
+    @Query("SELECT id, packageName, creator, caption, isAd, topic, hashtags, audio FROM reel_views")
     suspend fun topicRows(): List<ReelTopicRow>
 
     @Query("UPDATE reel_views SET topic = :topic, hashtags = :hashtags WHERE id = :id")
