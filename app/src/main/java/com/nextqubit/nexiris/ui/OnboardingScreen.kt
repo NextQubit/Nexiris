@@ -92,7 +92,7 @@ private fun Welcome() {
     Text("Welcome to Nexiris", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     Text(
         "Nexiris shows you how you really use your phone: time in apps, what you play, and what Instagram " +
-            "Reels and YouTube Shorts show you. It can also gently pause you when you reach a limit you set.",
+            "Reels, YouTube Shorts and Reddit show you. It can also gently pause you when you reach a limit you set.",
         style = MaterialTheme.typography.bodyLarge,
     )
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {

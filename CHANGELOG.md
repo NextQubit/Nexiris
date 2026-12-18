@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.6 — 18 Dec 2026
+
+- **Reddit.** Switch it on under Reels → "Apps Nexiris may read". Each post you scroll past is counted
+  once (the one in the middle of the screen), as a video, image, or text & link post. Promoted posts
+  count as ads. Videos opened full screen are counted with their time. The subreddit is used for
+  topics, so "Sort these yourself" and Smarter topics work on subreddits too. Insights has a Reddit
+  chip. Daily limits don't cover Reddit yet; bedtime and the skip nudge do.
+- **New floating counter.** A glass card with an "iris" orb and the count. Drag it anywhere; it stays
+  where you leave it. Tap to shrink it to just the orb. The orb is green, turns amber as a session gets
+  long (or at 70% of your limit) and red and sleepy past it. It pops for each new item and flashes red
+  on an ad. Says "reels", "Shorts" or "posts" depending on the app.
+- **Safety net.** A screen Nexiris can't read is skipped and logged instead of stopping the app.
+  Errors and crashes are kept in a small log on the phone.
+- **Help improve Nexiris** (Settings): "Share crash report" and "Share usage report". Usage reports
+  are totals only (counts, time, ads, topics), never captions, titles, creators, subreddits or
+  hashtags. You see the full text before choosing where to send it. The app still has no internet.
+- **Warning when counting stops.** If Nexiris reads lots of screens in an app for two days without
+  recognising anything (usually because the app changed after an update), the home screen says so.
+- Release builds now fail when the signing key is missing, so an APK that can't update the installed
+  app is never made. Pull requests without the key still build, for checking only.
+
+## 0.6.5 — 18 Dec 2026
+
+- **Capture also records Reddit** while capture is on, so a Reddit reader can be written. Text is
+  kept only on screens with a video player; elsewhere in Reddit only layout names.
+
+## 0.6.4 — 18 Dec 2026
+
+- **Floating counter** over Reels and Shorts (on by default; Settings → Limits): a small see-through pill
+  at the top with this session's time, how many reels, and what the one on screen is (Ad, Promo or
+  its topic). Taps go straight through it. It hides under the pause screen and when you leave the feed.
+
 ## 0.6.3 — 18 Dec 2026
 
 - **Smarter topics (on-device AI), off by default.** Settings → Smarter topics. Gemini Nano, the model

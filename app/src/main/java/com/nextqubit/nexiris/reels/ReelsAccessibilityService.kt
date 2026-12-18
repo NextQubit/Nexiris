@@ -10,9 +10,11 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import com.nextqubit.nexiris.container
+import com.nextqubit.nexiris.crashLog
 import com.nextqubit.nexiris.control.SoftControl
 import com.nextqubit.nexiris.data.ReelView
 import com.nextqubit.nexiris.tracking.Incognito
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,10 +29,14 @@ import kotlinx.coroutines.launch
 class ReelsAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val io = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(1) +
+            CoroutineExceptionHandler { _, t -> crashLog.caught("background work", t) },
+    )
     private val dao by lazy { container.database.reelDao() }
     private val capture by lazy { container.captureStore }
     private val trackedApps by lazy { container.trackedApps }
+    private val health by lazy { container.readerHealth }
     private val tracker = ReelTracker()
     private var processScheduled = false
     private val control by lazy {
@@ -39,8 +45,16 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     private val processRunnable = Runnable {
         processScheduled = false
-        process()
+        // An app update can change its screens in ways a reader didn't expect. A failed read is
+        // logged and skipped; it never takes the service (or the app) down.
+        try {
+            process()
+        } catch (t: Throwable) {
+            crashLog.caught("reading screen", t)
+            lastPkg?.let(health::onError)
+        }
     }
+    private var lastPkg: String? = null
 
     /** Re-checks the screen now and then while a reel is open, in case no events arrive. */
     private val tick = object : Runnable {
@@ -70,6 +84,8 @@ class ReelsAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (ReelParsers.forPackage(pkg) != null && trackedApps.isEnabled(pkg)) {
             scheduleProcess()
+        } else if (pkg in CaptureStore.CAPTURE_ONLY && capture.enabled) {
+            scheduleCaptureOnly()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isOverlay(pkg)) {
             // Switched to some other app: the reel on screen is over (it can still resume).
             leave(System.currentTimeMillis(), screenOff = false)
@@ -85,6 +101,23 @@ class ReelsAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
         io.cancel()
+    }
+
+    private var captureOnlyScheduled = false
+
+    /** Apps Nexiris can't read yet: with capture on, record their screens so a reader can be written. */
+    private fun scheduleCaptureOnly() {
+        if (captureOnlyScheduled) return
+        captureOnlyScheduled = true
+        handler.postDelayed({
+            captureOnlyScheduled = false
+            val root = rootInActiveWindow ?: return@postDelayed
+            val pkg = root.packageName?.toString() ?: return@postDelayed
+            if (pkg !in CaptureStore.CAPTURE_ONLY || !capture.enabled) return@postDelayed
+            runCatching { ScreenReader.collect(root) }
+                .onSuccess { nodes -> io.launch { runCatching { capture.recordUnknownApp(pkg, nodes) } } }
+                .onFailure { crashLog.caught("capture", it) }
+        }, DEBOUNCE_MS)
     }
 
     private fun scheduleProcess() {
@@ -104,6 +137,7 @@ class ReelsAccessibilityService : AccessibilityService() {
             return
         }
 
+        lastPkg = pkg
         val nodes = ScreenReader.collect(root)
         if (pkg == Incognito.YOUTUBE) Incognito.onYouTubeScreen(nodes, now)
         if (Incognito.isActive(pkg, now)) {
@@ -112,7 +146,8 @@ class ReelsAccessibilityService : AccessibilityService() {
             return
         }
         val frame = parser.parse(nodes)
-        if (capture.enabled) io.launch { capture.record(pkg, nodes, frame) }
+        if (frame?.key != null) health.onItem(pkg, now) else health.onScreenWithoutItem(pkg)
+        if (capture.enabled) io.launch { runCatching { capture.record(pkg, nodes, frame) } }
 
         when {
             frame == null -> {
@@ -123,7 +158,7 @@ class ReelsAccessibilityService : AccessibilityService() {
             frame.key == null -> Unit // on Reels, details not loaded yet
             else -> {
                 save(tracker.onFrame(pkg, frame, now))
-                control.onReelFrame(pkg, frame.surface, now, tracker.unsavedMs(now))
+                control.onReelFrame(pkg, frame, now, tracker.unsavedMs(now))
             }
         }
     }
@@ -131,11 +166,20 @@ class ReelsAccessibilityService : AccessibilityService() {
     private fun leave(now: Long, screenOff: Boolean) {
         val wasOnReel = tracker.hasOpenReel
         save(tracker.onLeave(now))
+        control.onLeftFeed()
         if (wasOnReel) control.onLeave(now, screenOff)
     }
 
     private fun save(reels: List<TrackedReel>) {
-        for (r in reels) io.launch { dao.upsert(toView(r)) }
+        for (r in reels) {
+            io.launch {
+                try {
+                    dao.upsert(toView(r))
+                } catch (t: Throwable) {
+                    crashLog.caught("saving a reel", t)
+                }
+            }
+        }
         control.onReelsSaved(reels)
     }
 

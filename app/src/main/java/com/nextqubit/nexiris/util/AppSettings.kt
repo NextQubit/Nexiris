@@ -47,6 +47,8 @@ class AppSettings(context: Context) {
     val reelsLimit = int("limit_reels_min", 0)
     val shortsLimit = int("limit_shorts_min", 0)
     val zombieNudge = bool("zombie_nudge", true)
+    /** A see-through pill over Reels/Shorts: session time, reel count, what this reel is. */
+    val floatingCounter = bool("floating_counter", true)
     val intentionPrompt = bool("intention_prompt", false)
     val moodCheckIn = bool("mood_check_in", true)
     val bedtime = bool("bedtime_enabled", false)
@@ -62,9 +64,12 @@ class AppSettings(context: Context) {
     fun setRetentionDays(days: Int) = retentionDaysSetting.set(days)
     fun setWallpaperColors(value: Boolean) = wallpaper.set(value)
 
-    /** The daily limit for a surface ("Instagram Reels", "YouTube Shorts"/"YouTube Live"), 0 = none. */
-    fun limitFor(surface: String): Int =
-        if (surface.startsWith("Instagram")) reelsLimit.value else shortsLimit.value
+    /** The daily limit for a surface ("Instagram Reels", "YouTube Shorts"/"YouTube Live"), 0 = none. Reddit has none yet. */
+    fun limitFor(surface: String): Int = when {
+        surface.startsWith("Instagram") -> reelsLimit.value
+        surface.startsWith("YouTube") -> shortsLimit.value
+        else -> 0
+    }
 
     fun isBedtime(now: LocalTime = LocalTime.now()): Boolean {
         if (!bedtime.value) return false

@@ -49,8 +49,9 @@ internal fun LazyListScope.insightsTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = app == INSTAGRAM, onClick = { onApp(INSTAGRAM) }, label = { Text("Instagram") })
                 FilterChip(selected = app == YOUTUBE, onClick = { onApp(YOUTUBE) }, label = { Text("YouTube") })
+                FilterChip(selected = app == REDDIT, onClick = { onApp(REDDIT) }, label = { Text("Reddit") })
                 Text(
-                    "Last 7 days",
+                    "7 days",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp, start = 4.dp),
@@ -87,7 +88,7 @@ private fun LazyListScope.algorithmView(
     patterns: FeedInsights,
     wellbeing: WellbeingUiState,
 ) {
-    val appName = if (app == YOUTUBE) "YouTube" else "Instagram"
+    val appName = feedAppName(app)
 
     item {
         HeroCard(
@@ -265,7 +266,7 @@ private fun LazyListScope.algorithmView(
 @Composable
 private fun WellbeingCard(w: WellbeingUiState) {
     if (w.nudgesShown == 0 && w.intentions.isEmpty() && w.moodCounts == Triple(0, 0, 0)) return
-    SectionCard("You and your limits", "Last 7 days", accent = Accents.follow) {
+    SectionCard("You and your limits", "7 days", accent = Accents.follow) {
         if (w.nudgesShown > 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MiniStat("${w.nudgesShown}", "pauses shown", Modifier.weight(1f), Accents.screen)

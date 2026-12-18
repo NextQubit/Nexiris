@@ -2,5 +2,5 @@
     <string name="app_name">Nexiris</string>
     <string name="media_listener_label">Nexiris media tracking</string>
     <string name="reels_service_label">Nexiris Reels tracking</string>
-    <string name="reels_service_description">Counts the Instagram Reels and YouTube Shorts you scroll through, which creators and topics they are, and which ads you see, by reading the labels on those screens. It ignores every other app, and nothing leaves your phone.</string>
+    <string name="reels_service_description">Counts the Instagram Reels, YouTube Shorts and Reddit posts you scroll through, which creators, subreddits and topics they are, and which ads you see, by reading the labels on those screens. It ignores every other app, and nothing leaves your phone.</string>
 </resources>

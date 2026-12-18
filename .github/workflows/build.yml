@@ -32,14 +32,21 @@ jobs:
 
       # One signing key for every build, so updates install over the old APK. The key lives
       # in the repo only AES-256 encrypted; the password is only in NEXIRIS_SIGNING_PASSWORD.
-      # Without the secret (e.g. pull requests from forks) the build uses a throwaway key.
+      # Pull requests without the secret (Dependabot, forks) build with a throwaway key, only to
+      # check that they compile. Any other build without the secret fails, so an APK that can't
+      # update over the installed app is never produced by mistake.
       - name: Signing key
         env:
           PASS: ${{ secrets.NEXIRIS_SIGNING_PASSWORD }}
+          EVENT: ${{ github.event_name }}
         run: |
           if [ -z "$PASS" ]; then
-            echo "::notice::No signing secret available; this APK uses a throwaway key."
-            exit 0
+            if [ "$EVENT" = "pull_request" ]; then
+              echo "::notice::No signing secret on this pull request; this APK uses a throwaway key and is for checking only."
+              exit 0
+            fi
+            echo "::error::NEXIRIS_SIGNING_PASSWORD is missing, so this APK could not update the installed app."
+            exit 1
           fi
           if [ ! -f signing/nexiris.p12.enc ]; then
             echo "::error::signing/nexiris.p12.enc is missing."

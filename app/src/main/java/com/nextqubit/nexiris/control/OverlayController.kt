@@ -31,6 +31,7 @@ class OverlayController(private val service: AccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private var pause: View? = null
     private var prompt: View? = null
+    private val bubble = CounterBubble(service)
     private var focus: AudioFocusRequest? = null
 
     val isPauseShowing: Boolean get() = pause != null
@@ -81,9 +82,15 @@ class OverlayController(private val service: AccessibilityService) {
         }
     }
 
+    /** The floating counter (drag to move, tap to shrink). See [CounterBubble]. */
+    fun showCounter(d: FloatingCounter.Display) = bubble.show(d)
+
+    fun hideCounter() = bubble.hide()
+
     fun dismissAll() {
         dismissPause()
         dismissPrompt()
+        hideCounter()
     }
 
     private fun dismissPause() {

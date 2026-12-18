@@ -51,9 +51,25 @@ class CaptureStore(context: Context) {
      * Off the Reels/Shorts viewer (frame == null) only layout ids are kept, never text,
      * so things like DMs or comments elsewhere in the app are not recorded.
      */
+    /**
+     * For an app Nexiris can't read yet. Text is kept only on screens that hold a video player,
+     * where the reel's details are; everywhere else (chats, inbox, posts) only layout names.
+     */
+    @Synchronized
+    fun recordUnknownApp(packageName: String, rawNodes: List<ScreenNode>) {
+        val video = rawNodes.any { n ->
+            listOfNotNull(n.id, n.cls).any { s -> VIDEO_HINTS.any { s.contains(it, ignoreCase = true) } }
+        }
+        write(packageName, if (video) rawNodes else rawNodes.map { it.copy(text = null, desc = null) }, null)
+    }
+
     @Synchronized
     fun record(packageName: String, rawNodes: List<ScreenNode>, frame: ReelFrame?) {
         val nodes = if (frame != null) rawNodes else rawNodes.map { it.copy(text = null, desc = null) }
+        write(packageName, nodes, frame)
+    }
+
+    private fun write(packageName: String, nodes: List<ScreenNode>, frame: ReelFrame?) {
         val signature = nodes.hashCode()
         if (signature == lastSignature || full()) return
         lastSignature = signature
@@ -92,6 +108,10 @@ class CaptureStore(context: Context) {
         private const val KEY_ENABLED = "capture_enabled"
         private const val KEY_LIMIT = "capture_limit"
         const val DEFAULT_LIMIT = 400
+
+        /** Apps recorded by capture only, to learn their layout before a reader exists. None right now. */
+        val CAPTURE_ONLY: Set<String> = emptySet()
+        private val VIDEO_HINTS = listOf("video", "player", "exoplayer", "surface")
         val LIMIT_OPTIONS = listOf(400, 1000, 2000, 0)
     }
 }

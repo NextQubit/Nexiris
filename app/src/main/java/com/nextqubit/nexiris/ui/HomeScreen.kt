@@ -69,6 +69,7 @@ import com.nextqubit.nexiris.util.formatTimestamp
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val permissions by viewModel.permissions.collectAsStateWithLifecycle()
+    val brokenReaders by viewModel.brokenReaders.collectAsStateWithLifecycle()
     val range by viewModel.range.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val reels by viewModel.reels.collectAsStateWithLifecycle()
@@ -179,6 +180,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (!permissions.allDone) item { SetupCard(permissions) }
+                brokenReaders.forEach { app ->
+                    item(key = "broken-${app.packageName}") {
+                        ReaderWarningCard(app.name, onDismiss = { viewModel.dismissReaderWarning(app.packageName) }) {
+                            showSettings = true
+                        }
+                    }
+                }
                 if (current != 2) item { RangeSelector(range, viewModel::setRange) }
                 when (current) {
                     0 -> overviewTab(stats, range, limits) { showSettings = true }
@@ -301,6 +309,29 @@ private fun LazyListScope.overviewTab(
     }
 }
 
+/** Shown when an app seems to have changed its screens and Nexiris stopped recognising them. */
+@Composable
+private fun ReaderWarningCard(appName: String, onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$appName counting may have stopped", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Nexiris hasn't recognised anything in $appName for a while, though you've used it. " +
+                    "$appName may have changed how its screens look after an update. " +
+                    "Sharing a crash report from Settings helps fix it.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onOpenSettings) { Text("Open Settings") }
+                TextButton(onClick = onDismiss) { Text("It's fine, hide this") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SetupCard(permissions: PermissionState) {
     val context = LocalContext.current
@@ -316,7 +347,7 @@ private fun SetupCard(permissions: PermissionState) {
             PermissionRow("Usage access", "Per-app screen time", permissions.usageAccess) {
                 Permissions.openUsageAccessSettings(context)
             }
-            PermissionRow("Reels tracking", "Accessibility: count Reels, Shorts and ads", permissions.reelsAccess) {
+            PermissionRow("Reels tracking", "Accessibility: count Reels, Shorts, Reddit posts and ads", permissions.reelsAccess) {
                 Permissions.openReelsAccessibilitySettings(context)
             }
             PermissionRow("Unrestricted battery", "Keep tracking alive in the background", permissions.batteryUnrestricted) {

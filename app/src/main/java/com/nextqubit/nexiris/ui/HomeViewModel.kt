@@ -3,7 +3,10 @@ package com.nextqubit.nexiris.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.os.Build
+import com.nextqubit.nexiris.BuildConfigInfo
 import com.nextqubit.nexiris.container
+import com.nextqubit.nexiris.crashLog
 import com.nextqubit.nexiris.data.LabelCount
 import com.nextqubit.nexiris.data.PackageTotal
 import com.nextqubit.nexiris.data.PlaybackEntry
@@ -31,6 +34,9 @@ import com.nextqubit.nexiris.data.TitleTotal
 import com.nextqubit.nexiris.util.PermissionState
 import com.nextqubit.nexiris.util.DataKeeper
 import com.nextqubit.nexiris.util.Permissions
+import com.nextqubit.nexiris.util.UsageReport
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -182,6 +188,21 @@ data class NotificationUiState(
 
 const val INSTAGRAM = "com.instagram.android"
 const val YOUTUBE = "com.google.android.youtube"
+const val REDDIT = "com.reddit.frontpage"
+
+/** "Instagram", "YouTube", "Reddit" for a tracked app. */
+fun feedAppName(pkg: String) = when (pkg) {
+    YOUTUBE -> "YouTube"
+    REDDIT -> "Reddit"
+    else -> "Instagram"
+}
+
+/** What one item in that app's feed is called: Reels, Shorts, posts. */
+fun feedItems(pkg: String) = when (pkg) {
+    YOUTUBE -> "Shorts"
+    REDDIT -> "posts"
+    else -> "Reels"
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -518,8 +539,75 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         refreshData()
     }
 
+    // ---- Safety net: broken-reader warning, crash and usage reports ----
+
+    private val _brokenReaders = MutableStateFlow<List<TrackedApps.Entry>>(emptyList())
+    /** Switched-on apps where Nexiris has stopped recognising anything (the app likely changed). */
+    val brokenReaders: StateFlow<List<TrackedApps.Entry>> = _brokenReaders.asStateFlow()
+
+    private val _crashEntries = MutableStateFlow(0)
+    val crashEntries: StateFlow<Int> = _crashEntries.asStateFlow()
+
+    private fun refreshSafetyNet() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val on = trackedAppsStore.entries().filter { it.enabled && it.installed }
+            val broken = container.readerHealth.broken(on.map { it.packageName }, System.currentTimeMillis()).toSet()
+            _brokenReaders.value = on.filter { it.packageName in broken }
+            _crashEntries.value = getApplication<Application>().crashLog.entries()
+        }
+    }
+
+    /** "It's fine, I just didn't watch any": hides the warning until it happens again. */
+    fun dismissReaderWarning(packageName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.readerHealth.reset(packageName)
+            refreshSafetyNet()
+        }
+    }
+
+    fun crashReport(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) { getApplication<Application>().crashLog.report() }
+            onReady(text)
+        }
+    }
+
+    fun clearCrashLog() {
+        viewModelScope.launch(Dispatchers.IO) {
+            getApplication<Application>().crashLog.clear()
+            refreshSafetyNet()
+        }
+    }
+
+    /** Totals for the last 7 days; see [UsageReport] for what is (and never is) included. */
+    fun usageReport(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val text = withContext(Dispatchers.IO) {
+                val from = System.currentTimeMillis() - 7 * 24 * 60 * 60_000L
+                val on = trackedAppsStore.entries().filter { it.enabled && it.installed }
+                val broken = container.readerHealth.broken(on.map { it.packageName }, System.currentTimeMillis())
+                UsageReport.build(
+                    UsageReport.Input(
+                        appVersion = BuildConfigInfo.versionName(app),
+                        device = "Android ${Build.VERSION.RELEASE}",
+                        days = 7,
+                        surfaces = reelDao.summary(from).first(),
+                        topics = reelDao.topics(from).first(),
+                        aiTopicsOn = settings.aiTopics.value,
+                        aiSorted = reelDao.aiSortedCount(),
+                        brokenReaders = on.filter { it.packageName in broken }.map { it.name },
+                        errorsLogged = app.crashLog.entries(),
+                    ),
+                )
+            }
+            onReady(text)
+        }
+    }
+
     /** Called whenever the screen comes back into view (e.g. returning from Settings). */
     fun onResume() {
+        refreshSafetyNet()
         _permissions.value = Permissions.state(getApplication())
         refreshCapture()
         refreshData()
