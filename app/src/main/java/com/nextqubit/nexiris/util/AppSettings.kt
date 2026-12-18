@@ -64,9 +64,12 @@ class AppSettings(context: Context) {
     fun setRetentionDays(days: Int) = retentionDaysSetting.set(days)
     fun setWallpaperColors(value: Boolean) = wallpaper.set(value)
 
-    /** The daily limit for a surface ("Instagram Reels", "YouTube Shorts"/"YouTube Live"), 0 = none. */
-    fun limitFor(surface: String): Int =
-        if (surface.startsWith("Instagram")) reelsLimit.value else shortsLimit.value
+    /** The daily limit for a surface ("Instagram Reels", "YouTube Shorts"/"YouTube Live"), 0 = none. Reddit has none yet. */
+    fun limitFor(surface: String): Int = when {
+        surface.startsWith("Instagram") -> reelsLimit.value
+        surface.startsWith("YouTube") -> shortsLimit.value
+        else -> 0
+    }
 
     fun isBedtime(now: LocalTime = LocalTime.now()): Boolean {
         if (!bedtime.value) return false

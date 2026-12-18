@@ -43,8 +43,8 @@ private fun dayLabel(row: HeatmapRow) = row.day.dayOfWeek.getDisplayName(TextSty
 // ---- Habits ---------------------------------------------------------------------------------
 
 internal fun LazyListScope.habitsView(app: String, h: HabitReport, cost: DataCost?) {
-    val appName = if (app == YOUTUBE) "YouTube" else "Instagram"
-    val feed = if (app == YOUTUBE) "Shorts" else "Reels"
+    val appName = feedAppName(app)
+    val feed = feedItems(app)
     val total = h.heatmap.sumOf { r -> r.msByHour.sum() }
 
     item {

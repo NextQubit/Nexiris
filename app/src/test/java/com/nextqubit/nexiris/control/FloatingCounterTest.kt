@@ -25,4 +25,22 @@ class FloatingCounterTest {
     @Test fun textWithoutLabelAndOverAnHour() {
         assertEquals("1:01:05 · 1 reel", FloatingCounter.Display(3_665_000, 1, null).text())
     }
+
+    @Test fun unitsPerApp() {
+        assertEquals("0:00 · 1 Short", FloatingCounter.Display(0, 1, null, unit = "Shorts").text())
+        val c = FloatingCounter()
+        assertEquals("posts", c.onFrame("com.reddit.frontpage", "a", null, 0).unit)
+        assertEquals("0:01 · 2 posts · Ad", c.onFrame("com.reddit.frontpage", "b", "Ad", 1_000, isAd = true).text())
+    }
+
+    @Test fun orbLevels() {
+        val min = 60_000L
+        assertEquals(FloatingCounter.Level.CALM, FloatingCounter.levelFor(10 * min, 30 * min, 10 * min))
+        assertEquals(FloatingCounter.Level.WARM, FloatingCounter.levelFor(21 * min, 30 * min, 1 * min))
+        assertEquals(FloatingCounter.Level.TIRED, FloatingCounter.levelFor(30 * min, 30 * min, 1 * min))
+        // No limit set: by session length
+        assertEquals(FloatingCounter.Level.CALM, FloatingCounter.levelFor(0, 0, 14 * min))
+        assertEquals(FloatingCounter.Level.WARM, FloatingCounter.levelFor(0, 0, 15 * min))
+        assertEquals(FloatingCounter.Level.TIRED, FloatingCounter.levelFor(0, 0, 30 * min))
+    }
 }

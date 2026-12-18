@@ -45,11 +45,16 @@ class SoftControl(
     fun onReelFrame(packageName: String, frame: ReelFrame, now: Long, unsavedMs: Long) {
         val surface = frame.surface
         startOrContinueSession(packageName, surface, now)
-        updateCounter(packageName, frame, now)
-        if (overlays.isPauseShowing) return
         refreshTodayIfStale(now)
-
         val used = (savedToday[surface] ?: 0L) + unsavedMs
+        val level = FloatingCounter.levelFor(
+            usedTodayMs = used,
+            limitMs = settings.limitFor(surface) * 60_000L,
+            sessionMs = now - (note?.startedAt ?: now),
+        )
+        updateCounter(packageName, frame, now, level)
+        if (overlays.isPauseShowing) return
+
         val nudge = engine.check(
             surface = surface,
             now = now,
@@ -103,21 +108,22 @@ class SoftControl(
         override fun run() {
             if (!counterOn) return
             if (overlays.isPauseShowing) overlays.hideCounter()
-            else overlays.showCounter(counter.display(System.currentTimeMillis()).text())
+            else overlays.showCounter(counter.display(System.currentTimeMillis()))
             handler.postDelayed(this, 1_000)
         }
     }
 
-    private fun updateCounter(packageName: String, frame: ReelFrame, now: Long) {
+    private fun updateCounter(packageName: String, frame: ReelFrame, now: Long, level: FloatingCounter.Level) {
         val key = frame.key
         if (!settings.floatingCounter.value || key == null) {
             if (!settings.floatingCounter.value) stopCounter()
             return
         }
-        counter.onFrame(packageName, key, labelFor(packageName, frame), now)
+        val d = counter.onFrame(packageName, key, labelFor(packageName, frame), now, frame.isAd, level)
+        if (!overlays.isPauseShowing) overlays.showCounter(d) // right away, so the pop matches the swipe
         if (!counterOn) {
             counterOn = true
-            handler.post(tick)
+            handler.postDelayed(tick, 1_000)
         }
     }
 

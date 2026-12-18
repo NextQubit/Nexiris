@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +62,8 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
     val aiOn by viewModel.aiTopicsOn.collectAsStateWithLifecycle()
     val aiState by viewModel.aiTopicsState.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<Pair<String, String>?>(null) } // title to text
+    val crashEntries by viewModel.crashEntries.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val reelsLimit by viewModel.settings.reelsLimit.flow.collectAsStateWithLifecycle()
@@ -178,6 +181,14 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
             }
         }
         item {
+            HelpImproveCard(
+                crashEntries = crashEntries,
+                onCrash = { viewModel.crashReport { report = "Crash report" to it } },
+                onUsage = { viewModel.usageReport { report = "Usage report" to it } },
+                onClearLog = viewModel::clearCrashLog,
+            )
+        }
+        item {
             Text(
                 "Nexiris ${BuildConfigInfo.versionName(context)} · everything stays on this phone; " +
                     "the app has no internet access.",
@@ -185,6 +196,13 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+        }
+    }
+
+    report?.let { (title, text) ->
+        ReportPreviewDialog(title, text, onDismiss = { report = null }) {
+            report = null
+            shareText(context, "Nexiris ${title.lowercase()}", text)
         }
     }
 
@@ -272,9 +290,8 @@ private fun CaptureCard(
     val context = LocalContext.current
     SectionCard(
         "Capture mode",
-        "For tuning detection. Records Reels/Shorts screen labels as text, no images. " +
-            "Elsewhere in those apps only layout names are kept. Also records Reddit while it's on, " +
-                "to teach Nexiris its layout (text only on video screens).",
+        "For tuning detection. Records Reels, Shorts and Reddit screen labels as text, no images. " +
+            "Elsewhere in those apps only layout names are kept.",
         accent = Accents.camera,
     ) {
         val of = if (capture.limit == 0) "" else " / ${capture.limit}"
@@ -293,6 +310,68 @@ private fun CaptureCard(
             TextButton(enabled = capture.screens > 0, onClick = onClear) { Text("Clear") }
         }
     }
+}
+
+@Composable
+private fun HelpImproveCard(crashEntries: Int, onCrash: () -> Unit, onUsage: () -> Unit, onClearLog: () -> Unit) {
+    SectionCard(
+        "Help improve Nexiris",
+        "Nothing is ever sent by itself. You see the full report first, then pick where it goes " +
+            "(email, WhatsApp, Drive...).",
+        accent = Accents.data,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Crash report", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (crashEntries == 0) "No errors recorded." else "${plural(crashEntries, "error")} recorded on this phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onCrash) { Text("Share crash report") }
+            TextButton(enabled = crashEntries > 0, onClick = onClearLog) { Text("Clear") }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Usage report", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Totals for the last 7 days: counts, time, ads and topics. Never captions, titles, " +
+                    "creators, subreddits or hashtags.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FilledTonalButton(onClick = onUsage) { Text("Share usage report") }
+    }
+}
+
+@Composable
+private fun ReportPreviewDialog(title: String, text: String, onDismiss: () -> Unit, onShare: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "This is everything that will be shared:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            }
+        },
+        confirmButton = { TextButton(onClick = onShare) { Text("Share") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun shareText(context: Context, subject: String, text: String) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, subject)
+        .putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 private fun shareCapture(context: Context, file: File) {

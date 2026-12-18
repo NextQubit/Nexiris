@@ -109,8 +109,8 @@ class CaptureStore(context: Context) {
         private const val KEY_LIMIT = "capture_limit"
         const val DEFAULT_LIMIT = 400
 
-        /** Apps recorded by capture only, to learn their layout. Reddit for now. */
-        val CAPTURE_ONLY = setOf("com.reddit.frontpage")
+        /** Apps recorded by capture only, to learn their layout before a reader exists. None right now. */
+        val CAPTURE_ONLY: Set<String> = emptySet()
         private val VIDEO_HINTS = listOf("video", "player", "exoplayer", "surface")
         val LIMIT_OPTIONS = listOf(400, 1000, 2000, 0)
     }

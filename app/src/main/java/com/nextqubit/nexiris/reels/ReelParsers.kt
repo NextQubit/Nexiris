@@ -343,10 +343,108 @@ object YouTubeParser : ReelParser {
     }
 }
 
+/**
+ * Reddit. Layout learned from a device capture (Compose, so most nodes are plain Views):
+ * - home/subreddit feed: each post is one node whose desc reads
+ *   "From <subreddit>, Posted 3 hours ago, <title>, [Video|Image gallery|Image|Link], 14 upvotes, 2 comments, ..."
+ *   Ads read "From <advertiser>, Promoted post, <title>, Video, ...". The post nearest the middle
+ *   of the feed is the one you're looking at, so scrolling counts each post once.
+ * - full-screen player: fbp_screen; content_video_view desc "Video, ..." or "Image, ...";
+ *   header desc "r slash <subreddit>"; title desc "Post title, <title>".
+ * The subreddit is used as the "creator", so topics, the AI and "Sort these yourself" all work on it.
+ */
+object RedditParser : ReelParser {
+    override val packageName = "com.reddit.frontpage"
+    override val displayName = "Reddit"
+
+    const val FEED_VIDEO = "Reddit · video posts"
+    const val FEED_IMAGE = "Reddit · image posts"
+    const val FEED_TEXT = "Reddit · text & link posts"
+    const val FULL_SCREEN = "Reddit · full screen"
+
+    private val head = Regex("^From (.+?), (Posted [^,]*?ago|Promoted post), (.*)$", RegexOption.DOT_MATCHES_ALL)
+    private val tailCount = Regex(",\\s*(Reposted \\d[\\d,.]*\\s*\\p{L}*\\s*times?|\\d[\\d,.]*\\s*\\p{L}?\\s*(upvotes?|votes?|comments?)|Vote|Upvote)\\s*$", RegexOption.IGNORE_CASE)
+    private val typeTail = Regex(",\\s*(Video|Image gallery|Image|Gallery|GIF|Link)\\s*$", RegexOption.IGNORE_CASE)
+
+    /** One feed post read from its description. */
+    data class FeedPost(val subreddit: String, val title: String?, val kind: String, val promoted: Boolean)
+
+    fun parsePostDesc(desc: String): FeedPost? {
+        val m = head.find(desc.trim()) ?: return null
+        var rest = m.groupValues[3]
+        while (true) {
+            val t = tailCount.find(rest) ?: break
+            rest = rest.substring(0, t.range.first)
+        }
+        val type = typeTail.find(rest)
+        val kind = when (type?.groupValues?.get(1)?.lowercase()) {
+            "video", "gif" -> FEED_VIDEO
+            "image gallery", "image", "gallery" -> FEED_IMAGE
+            else -> FEED_TEXT
+        }
+        if (type != null) rest = rest.substring(0, type.range.first)
+        return FeedPost(
+            subreddit = m.groupValues[1].trim(),
+            title = Heuristics.cleanCaption(rest),
+            kind = kind,
+            promoted = m.groupValues[2].startsWith("Promoted"),
+        )
+    }
+
+    override fun parse(nodes: List<ScreenNode>): ReelFrame? =
+        if (nodes.any { it.id == "fbp_screen" }) fullScreen(nodes) else feed(nodes)
+
+    private fun fullScreen(nodes: List<ScreenNode>): ReelFrame? {
+        val page = Heuristics.mainPage(nodes, "content_video_view") ?: return null
+        val scoped = Heuristics.within(nodes, page)
+        val sub = nodes.firstNotNullOfOrNull { n ->
+            n.desc?.takeIf { it.startsWith("r slash ", ignoreCase = true) }?.substring(8)?.trim()
+        }
+        val title = scoped.firstNotNullOfOrNull { n ->
+            n.desc?.takeIf { it.startsWith("Post title, ") }?.removePrefix("Post title, ")
+        }
+        val body = scoped.firstNotNullOfOrNull { n ->
+            n.desc?.takeIf { it.startsWith("Post body, ") }?.removePrefix("Post body, ")
+        }
+        val labels = scoped.mapNotNull { it.label }
+        val promoted = labels.any { it.equals("Promoted", true) || it.contains("Promoted post", true) }
+        val caption = Heuristics.cleanCaption(listOfNotNull(title, body?.take(200)).joinToString(". ").ifEmpty { null })
+        return ReelFrame(
+            surface = FULL_SCREEN,
+            creator = sub?.let { "r/$it" },
+            caption = caption,
+            audio = null,
+            hashtags = Heuristics.hashtags(caption),
+            adLabel = if (promoted) ReelFrame.AD_SPONSORED else null,
+            cta = if (promoted) Heuristics.cta(labels) else null,
+        )
+    }
+
+    private fun feed(nodes: List<ScreenNode>): ReelFrame? {
+        if (nodes.none { it.id == "post_unit" || it.id == "promoted_post_unit" }) return null
+        val posts = nodes.mapNotNull { n -> n.desc?.let(::parsePostDesc)?.let { n to it } }
+        if (posts.isEmpty()) return null
+        val area = nodes.firstOrNull { it.id == "feed_lazy_column" }?.bounds
+            ?: Box(0, 0, 0, posts.maxOf { it.first.bounds.bottom })
+        val middle = (area.top + area.bottom) / 2
+        val (_, post) = posts.firstOrNull { (n, _) -> n.bounds.top <= middle && n.bounds.bottom >= middle }
+            ?: posts.maxBy { it.first.bounds.height }
+        return ReelFrame(
+            surface = post.kind,
+            creator = if (post.promoted) post.subreddit else "r/${post.subreddit}",
+            caption = post.title,
+            audio = null,
+            hashtags = Heuristics.hashtags(post.title),
+            adLabel = if (post.promoted) ReelFrame.AD_SPONSORED else null,
+            cta = null,
+        )
+    }
+}
+
 private fun String?.isOneOf(vararg options: String) = this != null && options.any { equals(it, ignoreCase = true) }
 
 object ReelParsers {
-    val all: List<ReelParser> = listOf(InstagramParser, YouTubeParser)
+    val all: List<ReelParser> = listOf(InstagramParser, YouTubeParser, RedditParser)
     private val byPackage = all.associateBy { it.packageName }
 
     fun forPackage(pkg: String?): ReelParser? = pkg?.let(byPackage::get)

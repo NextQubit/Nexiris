@@ -45,7 +45,7 @@ internal fun LazyListScope.reelsTab(
 
     item {
         HeroCard(
-            label = if (range == StatsRange.TODAY) "Reels scrolled today" else "Reels scrolled, last 7 days",
+            label = if (range == StatsRange.TODAY) "Reels, Shorts & posts today" else "Reels, Shorts & posts, last 7 days",
             value = reels.totalReels.toString(),
             caption = if (reels.totalReels > 0) "${formatDuration(reels.totalMs)} in short-video feeds" else null,
             pills = listOf(
@@ -213,7 +213,7 @@ private fun TrackedAppsCard(apps: List<TrackedApps.Entry>, onChange: (String, Bo
                     Text(
                         when {
                             !app.installed -> "Not installed"
-                            app.enabled -> "Reading Reels/Shorts screens"
+                            app.enabled -> "Reading its Reels, Shorts or posts screens"
                             else -> "Off: nothing is read"
                         },
                         style = MaterialTheme.typography.bodySmall,
