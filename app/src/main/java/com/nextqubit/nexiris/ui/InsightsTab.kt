@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,34 +21,73 @@ import com.nextqubit.nexiris.data.SessionNote
 import com.nextqubit.nexiris.reels.AlgorithmAnalyzer
 import com.nextqubit.nexiris.reels.AlgorithmReport
 import com.nextqubit.nexiris.reels.FeedInsights
+import com.nextqubit.nexiris.reels.HabitReport
 import com.nextqubit.nexiris.util.formatDuration
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private fun pct(x: Double) = "${(x * 100).roundToInt()}%"
+internal fun pct(x: Double) = "${(x * 100).roundToInt()}%"
 
 internal fun LazyListScope.insightsTab(
+    view: InsightsView,
+    onView: (InsightsView) -> Unit,
     app: String,
     onApp: (String) -> Unit,
     report: AlgorithmReport,
     patterns: FeedInsights,
     wellbeing: WellbeingUiState,
+    habits: HabitReport,
+    dataCost: DataCost?,
+    notifications: NotificationUiState,
+    onOpenChannel: (packageName: String, channelId: String?) -> Unit,
 ) {
-    val appName = if (app == YOUTUBE) "YouTube" else "Instagram"
+    item { ViewSwitch(view, onView) }
 
-    item {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = app == INSTAGRAM, onClick = { onApp(INSTAGRAM) }, label = { Text("Instagram") })
-            FilterChip(selected = app == YOUTUBE, onClick = { onApp(YOUTUBE) }, label = { Text("YouTube") })
-            Text(
-                "Last 7 days",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-            )
+    if (view != InsightsView.NOTIFICATIONS) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = app == INSTAGRAM, onClick = { onApp(INSTAGRAM) }, label = { Text("Instagram") })
+                FilterChip(selected = app == YOUTUBE, onClick = { onApp(YOUTUBE) }, label = { Text("YouTube") })
+                Text(
+                    "Last 7 days",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+                )
+            }
         }
     }
+
+    when (view) {
+        InsightsView.ALGORITHM -> algorithmView(app, report, patterns, wellbeing)
+        InsightsView.HABITS -> habitsView(app, habits, dataCost)
+        InsightsView.NOTIFICATIONS -> notificationsView(notifications, onOpenChannel)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ViewSwitch(view: InsightsView, onView: (InsightsView) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        InsightsView.entries.forEachIndexed { i, v ->
+            SegmentedButton(
+                selected = view == v,
+                onClick = { onView(v) },
+                shape = SegmentedButtonDefaults.itemShape(i, InsightsView.entries.size),
+                icon = {},
+            ) { Text(v.label, maxLines = 1) }
+        }
+    }
+}
+
+private fun LazyListScope.algorithmView(
+    app: String,
+    report: AlgorithmReport,
+    patterns: FeedInsights,
+    wellbeing: WellbeingUiState,
+) {
+    val appName = if (app == YOUTUBE) "YouTube" else "Instagram"
 
     item {
         HeroCard(

@@ -76,6 +76,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val weekPatterns by viewModel.weekPatterns.collectAsStateWithLifecycle()
     val wellbeing by viewModel.wellbeing.collectAsStateWithLifecycle()
     val insightsApp by viewModel.insightsApp.collectAsStateWithLifecycle()
+    val insightsView by viewModel.insightsView.collectAsStateWithLifecycle()
+    val habits by viewModel.habits.collectAsStateWithLifecycle()
+    val dataCost by viewModel.dataCost.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val limits by viewModel.limits.collectAsStateWithLifecycle()
     val engagement by viewModel.engagement.collectAsStateWithLifecycle()
     val unsorted by viewModel.unsortedCreators.collectAsStateWithLifecycle()
@@ -177,7 +182,19 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 if (current != 2) item { RangeSelector(range, viewModel::setRange) }
                 when (current) {
                     0 -> overviewTab(stats, range, limits) { showSettings = true }
-                    2 -> insightsTab(insightsApp, viewModel::setInsightsApp, algorithm, weekPatterns, wellbeing)
+                    2 -> insightsTab(
+                        view = insightsView,
+                        onView = viewModel::setInsightsView,
+                        app = insightsApp,
+                        onApp = viewModel::setInsightsApp,
+                        report = algorithm,
+                        patterns = weekPatterns,
+                        wellbeing = wellbeing,
+                        habits = habits,
+                        dataCost = dataCost,
+                        notifications = notifications,
+                        onOpenChannel = { pkg, channel -> openChannelSettings(context, pkg, channel) },
+                    )
                     3 -> privacyTab(privacy, data, range, permissions.mediaAccess, permissions.usageAccess)
                     else -> reelsTab(
                         reels = reels,
@@ -332,4 +349,19 @@ private fun PermissionRow(title: String, detail: String, granted: Boolean, onGra
             FilledTonalButton(onClick = onGrant) { Text("Allow") }
         }
     }
+}
+
+/** Opens Android's setting for one app's notification channel, or the app's notification page. */
+private fun openChannelSettings(context: android.content.Context, packageName: String, channelId: String?) {
+    val appPage = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+    val intent = if (channelId != null) {
+        android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channelId)
+    } else {
+        appPage
+    }
+    runCatching { context.startActivity(intent) }
+        .onFailure { runCatching { context.startActivity(appPage) } }
 }

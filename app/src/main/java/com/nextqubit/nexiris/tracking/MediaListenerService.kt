@@ -1,5 +1,6 @@
 package com.nextqubit.nexiris.tracking
 
+import android.app.Notification
 import android.content.ComponentName
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -8,8 +9,11 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import com.nextqubit.nexiris.container
+import com.nextqubit.nexiris.data.NotificationRecord
 import com.nextqubit.nexiris.data.PlaybackEntry
 import com.nextqubit.nexiris.privacy.SensorMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +38,10 @@ class MediaListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val dao by lazy { container.database.playbackDao() }
     private val tracked = HashMap<MediaSession.Token, TrackedSession>()
+    private val notificationDao by lazy { container.database.notificationDao() }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    /** notification key -> first post time, for notifications still showing. */
+    private val liveNotifications = HashMap<String, Long>()
     private var sessionManager: MediaSessionManager? = null
 
     // This listener is kept alive by Android, so it also hosts the mic/camera monitor.
@@ -64,6 +72,44 @@ class MediaListenerService : NotificationListenerService() {
         handler.removeCallbacks(flushTick)
         handler.postDelayed(flushTick, FLUSH_INTERVAL_MS)
         sensorMonitor.start()
+    }
+
+    // ---- Notification audit (content-free: never reads title or text) ----
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        if (sbn.packageName == packageName) return
+        val n = sbn.notification
+        val persistent = sbn.isOngoing ||
+            n.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
+            n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0
+        if (persistent) return
+        if (liveNotifications.containsKey(sbn.key)) return // an update of one already counted
+        liveNotifications[sbn.key] = sbn.postTime
+
+        val ranking = Ranking()
+        val channel = if (rankingMap.getRanking(sbn.key, ranking)) ranking.channel else null
+        val record = NotificationRecord(
+            id = "${sbn.key}|${sbn.postTime}",
+            packageName = sbn.packageName,
+            channelId = channel?.id,
+            channelName = channel?.name?.toString(),
+            category = n.category,
+            postedAt = sbn.postTime,
+            screenOn = power.isInteractive,
+            removedAt = null,
+            removalReason = null,
+        )
+        scope.launch { notificationDao.upsert(record) }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+        if (sbn.packageName == packageName) return
+        val firstPost = liveNotifications.remove(sbn.key)
+        val now = System.currentTimeMillis()
+        scope.launch {
+            val record = firstPost?.let { notificationDao.byId("${sbn.key}|$it") } ?: notificationDao.openByKey(sbn.key)
+            record?.let { notificationDao.upsert(it.copy(removedAt = now, removalReason = reason)) }
+        }
     }
 
     override fun onListenerDisconnected() {

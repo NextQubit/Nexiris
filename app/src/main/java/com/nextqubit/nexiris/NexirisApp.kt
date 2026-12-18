@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 /** Hand-rolled dependency container; small enough that Hilt isn't worth it yet. */
 class AppContainer(context: Context) {
     val database: NexirisDatabase = NexirisDatabase.create(context)
-    val usageSync = UsageSync(context, database.appUsageDao())
+    val usageSync = UsageSync(context, database.appUsageDao(), database.notificationDao())
     val appLabels = AppLabels(context)
     val captureStore = CaptureStore(context)
     val trackedApps = TrackedApps(context)

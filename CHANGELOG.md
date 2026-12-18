@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.1 — 17 Dec 2026
+
+The Insights tab now has a switch at the top: **Algorithm · Habits · Notifications**.
+
+### Habits (per app, last 7 days)
+- **Peak hours:** a day × hour heatmap of Reels/Shorts minutes, and your peak hour.
+- **Unlock → first reel:** how soon after your first unlock of the day (after 4 am) you open the feed,
+  and how many days that was within 15 minutes.
+- **Pickups:** unlocks per day. The last 7 days are imported once from Android's records.
+- **Fatigue curve:** time per reel and skip rate at reels 1–10, 11–25, 26–50 and 51+ of a session.
+- **Zombie scrolling:** runs of 8+ reels each skipped in under 2 seconds, per day.
+- **Reels → your playlist:** songs you heard in Reels, then played yourself in a music app.
+- **Mood by time of day**, from the "How did that feel?" check-ins.
+- **Data cost of scrolling:** the app's data use spread over the reels you saw, with the mobile-data
+  and background shares.
+
+### Notifications (all apps, content-free)
+- Nexiris now logs each notification's **app, channel, time, whether the screen was on, and whether
+  you tapped or swiped it**. It **never stores the title or text**.
+- **Pulled back in:** taps that led straight into Reels/Shorts, and the scrolling that followed.
+- **Who sends what:** per app, messages vs activity vs suggestions vs promotions, and tap rate.
+- **Worth switching off:** bait channels, most costly first. **Tap one to open that channel's Android
+  setting** and turn it off.
+- **When they arrive:** by hour, at night (11 pm–6 am), and while the phone was locked.
+
+### Other
+- Database version 7 (notification and unlock tables). Retention and "Delete everything" cover them.
+
 ## 0.6.0 — 17 Dec 2026
 
 ### Control (soft limits)
