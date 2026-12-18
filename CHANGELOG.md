@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.5 — 18 Dec 2026
+
+- **Capture also records Reddit** while capture is on, so a Reddit reader can be written. Text is
+  kept only on screens with a video player; elsewhere in Reddit only layout names.
+
 ## 0.6.4 — 18 Dec 2026
 
 - **Floating counter** over Reels and Shorts (on by default; Settings → Limits): a small see-through pill

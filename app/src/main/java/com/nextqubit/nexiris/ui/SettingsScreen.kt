@@ -273,7 +273,8 @@ private fun CaptureCard(
     SectionCard(
         "Capture mode",
         "For tuning detection. Records Reels/Shorts screen labels as text, no images. " +
-            "Elsewhere in those apps only layout names are kept.",
+            "Elsewhere in those apps only layout names are kept. Also records Reddit while it's on, " +
+                "to teach Nexiris its layout (text only on video screens).",
         accent = Accents.camera,
     ) {
         val of = if (capture.limit == 0) "" else " / ${capture.limit}"

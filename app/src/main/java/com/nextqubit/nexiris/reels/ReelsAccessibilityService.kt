@@ -70,6 +70,8 @@ class ReelsAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (ReelParsers.forPackage(pkg) != null && trackedApps.isEnabled(pkg)) {
             scheduleProcess()
+        } else if (pkg in CaptureStore.CAPTURE_ONLY && capture.enabled) {
+            scheduleCaptureOnly()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isOverlay(pkg)) {
             // Switched to some other app: the reel on screen is over (it can still resume).
             leave(System.currentTimeMillis(), screenOff = false)
@@ -85,6 +87,22 @@ class ReelsAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
         io.cancel()
+    }
+
+    private var captureOnlyScheduled = false
+
+    /** Apps Nexiris can't read yet: with capture on, record their screens so a reader can be written. */
+    private fun scheduleCaptureOnly() {
+        if (captureOnlyScheduled) return
+        captureOnlyScheduled = true
+        handler.postDelayed({
+            captureOnlyScheduled = false
+            val root = rootInActiveWindow ?: return@postDelayed
+            val pkg = root.packageName?.toString() ?: return@postDelayed
+            if (pkg !in CaptureStore.CAPTURE_ONLY || !capture.enabled) return@postDelayed
+            val nodes = ScreenReader.collect(root)
+            io.launch { capture.recordUnknownApp(pkg, nodes) }
+        }, DEBOUNCE_MS)
     }
 
     private fun scheduleProcess() {
