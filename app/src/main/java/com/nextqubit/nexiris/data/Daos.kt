@@ -12,6 +12,9 @@ interface PlaybackDao {
     @Upsert
     suspend fun upsert(entry: PlaybackEntry)
 
+    @Query("DELETE FROM playback WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query(
         """
         SELECT packageName, SUM(playedMs) AS totalMs FROM playback

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.3 — 18 Dec 2026
+
+- **Smarter topics (on-device AI), off by default.** Settings → Smarter topics. Gemini Nano, the model
+  built into the phone, sorts reels that keywords left in "Other", using the caption, hashtags,
+  creator and song. One answer per creator, so their other reels follow. Your own picks still win.
+  Android only allows this while the app is open, so it sorts in batches while Nexiris is on screen.
+  Nothing is sent anywhere; the app still has no internet access.
+- Keywords now also match inside hashtags (#geopolitics, #mypahadlife).
+- **Capture limit is a choice:** stop after 400, 1,000 or 2,000 screens, or run until you switch it off.
+  Settings shows the file size.
+- Database v8 (adds the AI topic per reel).
+
+## 0.6.2 — 18 Dec 2026
+
+- **Welcome screens on first start:** what the app does, that nothing leaves the phone, and each
+  access it asks for (usage, notifications, accessibility, battery), why, and what it keeps.
+- **YouTube incognito is never recorded.** When YouTube shows it's in incognito, nothing is saved:
+  not in Recently/Most played, not as Shorts, not in captures. It ends when you turn incognito off,
+  or 90 minutes after YouTube was last on screen (as YouTube does). Needs YouTube switched on for
+  Reels tracking, since that's how the app sees the screen.
+- **Far fewer reels in "Other":** many more keywords (Hindi too), a new **Life & family** topic,
+  creator handles count ("…astrology", "…rider"), and a reel that's just a named song counts as music.
+  On the last capture, Other dropped from 25 of 33 creators to 7. Past reels are re-sorted once.
+- **"Help sort Other" is now "Sort these yourself"**, and says nothing is sent anywhere.
+
 ## 0.6.1 — 17 Dec 2026
 
 The Insights tab now has a switch at the top: **Algorithm · Habits · Notifications**.

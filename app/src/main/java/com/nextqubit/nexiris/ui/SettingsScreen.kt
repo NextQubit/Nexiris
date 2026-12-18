@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nextqubit.nexiris.BuildConfigInfo
+import com.nextqubit.nexiris.reels.AiTopicsState
 import com.nextqubit.nexiris.reels.CaptureStore
 import com.nextqubit.nexiris.reels.TopicClassifier
 import com.nextqubit.nexiris.util.AppSettings
@@ -57,6 +58,8 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
     val retention by viewModel.settings.retentionDays.collectAsStateWithLifecycle()
     val wallpaper by viewModel.settings.wallpaperColors.collectAsStateWithLifecycle()
     val capture by viewModel.capture.collectAsStateWithLifecycle()
+    val aiOn by viewModel.aiTopicsOn.collectAsStateWithLifecycle()
+    val aiState by viewModel.aiTopicsState.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -162,7 +165,12 @@ fun SettingsContent(viewModel: HomeViewModel, padding: PaddingValues) {
                 )
             }
         }
-        item { CaptureCard(capture, viewModel::setCapture, viewModel::clearCapture) { viewModel.captureFile } }
+        item { AiTopicsCard(aiOn, aiState, viewModel::setAiTopics) }
+        item {
+            CaptureCard(capture, viewModel::setCapture, viewModel::setCaptureLimit, viewModel::clearCapture) {
+                viewModel.captureFile
+            }
+        }
         item {
             Text(
                 "Nexiris ${BuildConfigInfo.versionName(context)} · everything stays on this phone; " +
@@ -223,9 +231,35 @@ private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange:
 }
 
 @Composable
+private fun AiTopicsCard(on: Boolean, state: AiTopicsState, onChange: (Boolean) -> Unit) {
+    SectionCard(
+        "Smarter topics",
+        "Uses Gemini Nano, the AI built into your phone, to sort reels that keywords leave in Other. " +
+            "It runs on the phone only while Nexiris is open. Nothing is sent anywhere.",
+        accent = Accents.engage,
+    ) {
+        SwitchRow("Sort with on-device AI", aiStatusLine(on, state), on, onChange)
+        state.note?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun aiStatusLine(on: Boolean, s: AiTopicsState): String = when {
+    !on -> "Off"
+    s.phase == AiTopicsState.Phase.Unsupported -> "Not available on this phone"
+    s.phase == AiTopicsState.Phase.Checking -> "Checking…"
+    s.phase == AiTopicsState.Phase.Downloading -> "Getting the model ready…"
+    s.phase == AiTopicsState.Phase.Sorting -> "Sorting… ${s.sorted} sorted, ${s.waiting} to go"
+    s.phase == AiTopicsState.Phase.Paused -> "Paused · ${s.sorted} sorted so far"
+    else -> "Up to date · ${s.sorted} reels sorted by AI"
+}
+
+@Composable
 private fun CaptureCard(
     capture: CaptureState,
     onCaptureChange: (Boolean) -> Unit,
+    onLimit: (Int) -> Unit,
     onClear: () -> Unit,
     captureFile: () -> File,
 ) {
@@ -236,7 +270,14 @@ private fun CaptureCard(
             "Elsewhere in those apps only layout names are kept.",
         accent = Accents.camera,
     ) {
-        SwitchRow("Capture", "${capture.screens} / ${CaptureStore.MAX_SCREENS} screens recorded", capture.enabled, onCaptureChange)
+        val of = if (capture.limit == 0) "" else " / ${capture.limit}"
+        SwitchRow(
+            "Capture",
+            "${capture.screens}$of screens recorded · ${"%.1f".format(capture.bytes / 1_048_576.0)} MB",
+            capture.enabled,
+            onCaptureChange,
+        )
+        ChipRow("Stop after", CaptureStore.LIMIT_OPTIONS, capture.limit, { if (it == 0) "Until I stop" else "$it screens" }, onLimit)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 enabled = capture.screens > 0,

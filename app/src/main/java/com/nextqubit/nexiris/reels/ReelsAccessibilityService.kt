@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.nextqubit.nexiris.container
 import com.nextqubit.nexiris.control.SoftControl
 import com.nextqubit.nexiris.data.ReelView
+import com.nextqubit.nexiris.tracking.Incognito
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,6 +105,12 @@ class ReelsAccessibilityService : AccessibilityService() {
         }
 
         val nodes = ScreenReader.collect(root)
+        if (pkg == Incognito.YOUTUBE) Incognito.onYouTubeScreen(nodes, now)
+        if (Incognito.isActive(pkg, now)) {
+            // Incognito: nothing is saved or captured. The reel on screen, if any, ends here.
+            leave(now, screenOff = false)
+            return
+        }
         val frame = parser.parse(nodes)
         if (capture.enabled) io.launch { capture.record(pkg, nodes, frame) }
 
@@ -137,7 +144,7 @@ class ReelsAccessibilityService : AccessibilityService() {
         val f = r.frame
         val text = listOfNotNull(f.caption, f.creator, f.hashtags.joinToString(" ")).joinToString(" ")
         val topic = f.creator?.let { dao.creatorTopic(r.packageName, it) }
-            ?: TopicClassifier.classify(text).takeIf { it != TopicClassifier.OTHER }
+            ?: TopicClassifier.classify(text, f.creator, f.audio).takeIf { it != TopicClassifier.OTHER }
             ?: f.creator?.let { dao.dominantTopic(r.packageName, it) }
             ?: TopicClassifier.OTHER
         return ReelView(

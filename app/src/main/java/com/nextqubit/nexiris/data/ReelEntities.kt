@@ -44,6 +44,8 @@ data class ReelView(
     @ColumnInfo(defaultValue = "-1") val following: Int = FOLLOW_UNKNOWN,
     /** Instagram's "AI-generated profile" label: the creator itself is an AI persona. */
     @ColumnInfo(defaultValue = "0") val aiProfile: Boolean = false,
+    /** Topic picked by on-device AI for a reel keywords left in Other; "Other" = tried, no luck. */
+    val aiTopic: String? = null,
 ) {
     val engaged: Boolean get() = liked || saved || commentsOpened || shareOpened || swipedBack
 
@@ -85,6 +87,18 @@ data class ReelTopicRow(
     val isAd: Boolean,
     val topic: String,
     val hashtags: String,
+    val audio: String? = null,
+    val aiTopic: String? = null,
+)
+
+/** A reel waiting for on-device AI to look at it. */
+data class AiTopicRow(
+    val id: String,
+    val packageName: String,
+    val creator: String?,
+    val caption: String?,
+    val hashtags: String,
+    val audio: String?,
 )
 
 data class SurfaceSummary(
@@ -196,11 +210,45 @@ interface ReelDao {
     )
     suspend fun dominantTopic(pkg: String, creator: String): String?
 
-    @Query("SELECT id, packageName, creator, caption, isAd, topic, hashtags FROM reel_views")
+    @Query("SELECT id, packageName, creator, caption, isAd, topic, hashtags, audio, aiTopic FROM reel_views")
     suspend fun topicRows(): List<ReelTopicRow>
 
     @Query("UPDATE reel_views SET topic = :topic, hashtags = :hashtags WHERE id = :id")
     suspend fun updateTopic(id: String, topic: String, hashtags: String)
+
+    @Query(
+        """
+        SELECT id, packageName, creator, caption, hashtags, audio FROM reel_views
+        WHERE topic = 'Other' AND isAd = 0 AND aiTopic IS NULL
+        ORDER BY startedAt DESC LIMIT :limit
+        """
+    )
+    suspend fun awaitingAi(limit: Int): List<AiTopicRow>
+
+    @Query("SELECT COUNT(*) FROM reel_views WHERE topic = 'Other' AND isAd = 0 AND aiTopic IS NULL")
+    suspend fun awaitingAiCount(): Int
+
+    @Query("SELECT COUNT(*) FROM reel_views WHERE aiTopic IS NOT NULL AND aiTopic != 'Other'")
+    suspend fun aiSortedCount(): Int
+
+    /** Saves the AI's pick for every reel of this creator still waiting; moves them out of Other. */
+    @Query(
+        """
+        UPDATE reel_views SET aiTopic = :aiTopic,
+            topic = CASE WHEN topic = 'Other' AND :aiTopic != 'Other' THEN :aiTopic ELSE topic END
+        WHERE packageName = :pkg AND creator = :creator AND aiTopic IS NULL
+        """
+    )
+    suspend fun setAiTopicForCreator(pkg: String, creator: String, aiTopic: String)
+
+    @Query(
+        """
+        UPDATE reel_views SET aiTopic = :aiTopic,
+            topic = CASE WHEN topic = 'Other' AND :aiTopic != 'Other' THEN :aiTopic ELSE topic END
+        WHERE id = :id
+        """
+    )
+    suspend fun setAiTopic(id: String, aiTopic: String)
 
     @Query("SELECT * FROM creator_topics")
     suspend fun creatorTopics(): List<CreatorTopic>
@@ -310,5 +358,12 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
             WHERE isAd = 1
             """.trimIndent()
         )
+    }
+}
+
+/** v8: on-device AI topic per reel. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `reel_views` ADD COLUMN `aiTopic` TEXT")
     }
 }

@@ -12,10 +12,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.nextqubit.nexiris.ui.HomeScreen
 import com.nextqubit.nexiris.ui.LockScreen
 import com.nextqubit.nexiris.ui.NexirisTheme
+import com.nextqubit.nexiris.ui.OnboardingScreen
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -27,11 +33,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        runAiTopicsWhileOpen()
         setContent {
             val wallpaper by settings.wallpaperColors.collectAsStateWithLifecycle()
             val lockEnabled by settings.lockEnabled.collectAsStateWithLifecycle()
+            val onboarded by settings.onboarded.flow.collectAsStateWithLifecycle()
             NexirisTheme(useWallpaperColors = wallpaper) {
-                if (lockEnabled && !unlocked) LockScreen(onUnlock = ::authenticate) else HomeScreen()
+                when {
+                    !onboarded -> OnboardingScreen(onDone = { settings.onboarded.set(true) })
+                    lockEnabled && !unlocked -> LockScreen(onUnlock = ::authenticate)
+                    else -> HomeScreen()
+                }
+            }
+        }
+    }
+
+    /** On-device AI may only run while the app is on screen: start on open, stop on leave. */
+    private fun runAiTopicsWhileOpen() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                settings.aiTopics.flow.collectLatest { on ->
+                    if (on) container.aiTopics.runWhileOpen() else container.aiTopics.off()
+                }
             }
         }
     }

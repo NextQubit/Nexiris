@@ -15,8 +15,8 @@ android {
         applicationId = "com.nextqubit.nexiris"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 10
+        versionName = "0.6.3"
     }
 
     // A fixed key, supplied by CI from repository secrets, so each new APK installs over
@@ -65,6 +65,8 @@ kotlin {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // Gemini Nano on the phone (AICore), for sorting reels keywords miss. Runs on-device only.
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
